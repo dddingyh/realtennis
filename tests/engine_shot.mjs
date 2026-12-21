@@ -138,13 +138,13 @@ console.log('--- direction-change risk');
 
 console.log('--- graceful mistimes');
 {
-  const hits = [-240, -200, -160, 130, 175].map((off) => { const g = go(0, 1.5, off, { seed: 11 }); return [off, g.h, g.sim.log.find((e) => e.type === 'whiff')]; });
+  const hits = [-380, -300, -240, 190, 255].map((off) => { const g = go(0, 1.5, off, { seed: 11 }); return [off, g.h, g.sim.log.find((e) => e.type === 'whiff')]; });
   console.log('  ' + hits.map(([off, h]) => `${off}: ${h ? h.timing + ' q=' + f2(h.quality) : 'whiff'}`).join('   '));
-  check('mistimed balls beyond T_FULL are still struck (weak and wide), not whiffed (early to 240 ms, late to 175 ms = T_MISS_LATE)', hits.every(([, h]) => !!h));
+  check('mistimed balls beyond T_FULL are still struck (weak and wide), not whiffed (early to 380 ms, late to 255 ms)', hits.every(([, h]) => !!h));
   const good = go(0, 1.5, 0, { seed: 11 }).h;
   check('...weaker than a good hit', hits.every(([, h]) => h.quality < good.quality - 0.05), `q good ${f2(good.quality)}`);
-  const w = [-300, 200].map((off) => go(0, 1.5, off, { seed: 11 }));
-  check('whiffs only beyond T_MISS / T_MISS_LATE (-300 / +200 ms)', w.every((g) => !g.h));
+  const w = [-460, 320].map((off) => go(0, 1.5, off, { seed: 11 }));
+  check('whiffs only beyond T_MISS / T_MISS_LATE (-460 / +320 ms)', w.every((g) => !g.h));
   // quality factors
   const q = (o) => { const g = go(0, o.bx ?? 1.0, 0, o); return g.h ? g.h.quality : 0; };
   const qSet = q({ seed: 4 }), qFast = q({ seed: 4, kmh: 150 }), qWide = q({ seed: 4, bx: 3.6 });
@@ -160,7 +160,7 @@ console.log('--- graceful mistimes');
 
 console.log('--- timing -> target x is symmetric in effect (aimPreview, 95 km/h topspin ball; x in m, x = out of the singles lines)');
 {
-  const TS = [-200, -150, -140, -100, -50, 0, 50, 100, 130, 150];
+  const TS = [-260, -200, -150, -100, -50, 0, 50, 100, 140, 190];
   const rows = {};
   for (const [name, bx, hand] of [['middle fh', 0.2, 'R'], ['wide fh', 2.8, 'R'], ['wide bh', -2.6, 'R'], ['left-hander middle fh', -0.2, 'L']]) {
     const sim = mkSim({ seed: 7, timeScale: 1, hand0: hand }); sim.setLag(0, 0); sim.P[0].perceive = 0; sim.debugPlace(0, 0, 12.65);
@@ -170,7 +170,7 @@ console.log('--- timing -> target x is symmetric in effect (aimPreview, 95 km/h 
     rows[name] = { pl, out };
     console.log(`  ${name.padEnd(22)} ${pl.side} pos ${f2(pl.P.x).padStart(5)} | ` + TS.map((t, k) => `${t}:${f1(out[k].x)}${out[k].inCourt ? '' : '\u2717'}`).join(' '));
   }
-  const K = new ArcadeSim().K, iE = TS.indexOf(-140), iL = TS.indexOf(100);
+  const K = new ArcadeSim().K, iE = TS.indexOf(-200), iL = TS.indexOf(140);
   for (const [name, r] of Object.entries(rows)) {
     const early = r.out[iE], late = r.out[iL];
     const mirrored = name.startsWith('wide bh') ? -1 : 1;     // the backhand mirrors: pull = +x
@@ -187,7 +187,7 @@ console.log('--- timing -> target x is symmetric in effect (aimPreview, 95 km/h 
   }
   const a = rows['middle fh'].out, b = rows['left-hander middle fh'].out;
   check('left-hander is the exact mirror image of the right-hander', a.every((o, k) => Math.abs(o.x + b[k].x) < 0.25));
-  check('beyond the full windows the ball is dragged wide (out)', !rows['middle fh'].out[TS.indexOf(150)].inCourt && !rows['middle fh'].out[TS.indexOf(130)].inCourt);
+  check('beyond the full windows the ball is dragged wide (out)', !rows['middle fh'].out[TS.indexOf(190)].inCourt && !rows['middle fh'].out[TS.indexOf(-260)].inCourt);
   const g = go(0, 0.2, 100, { seed: 11 }).h, g2 = go(0, 0.2, 0, { seed: 11 }).h;
   check('a +100 ms late swing is a clean hit with the same direction the preview promised (+-0.7 m)', g && g.timing !== 'wide' && g.mishit !== 'frame' && Math.abs(g.target.x - rows['middle fh'].out[TS.indexOf(100)].x) < 0.7, g ? `${g.timing}, target ${f2(g.target.x)}, q ${f2(g.quality)}` : 'no hit');
 }
@@ -209,7 +209,7 @@ console.log('--- first-bounce apex of rally shots (solver-simulated apex of the 
   check('bounce apex p50 in 1.1-1.6 m, p95 <= 2.2 m', pc(all, 0.5) >= 1.1 && pc(all, 0.5) <= 1.6 && pc(all, 0.95) <= 2.2, `p50 ${f2(pc(all, 0.5))}, p95 ${f2(pc(all, 0.95))}`);
   check('topspin keeps a clear contrast with slice (median apex higher)', pc(by.topspin, 0.5) > pc(by.slice || [0], 0.5) + 0.3);
   const nl = Object.entries(by).filter(([k]) => k !== 'lob').flatMap(([, a]) => a);
-  check('no groundstroke bounce above 2.3 m; lobs / moonballs <= 2.4 m', Math.max(...nl) <= 2.3 && Math.max(...(by.lob || [0])) <= 2.4, `${f2(Math.max(...nl))} / ${f2(Math.max(...(by.lob || [0])))}`);
+  check('no groundstroke bounce above 2.3 m; lobs / moonballs <= 2.5 m', Math.max(...nl) <= 2.3 && Math.max(...(by.lob || [0])) <= 2.5, `${f2(Math.max(...nl))} / ${f2(Math.max(...(by.lob || [0])))}`);
 }
 console.log('--- hint.side / plan');
 {

@@ -26,7 +26,7 @@ const mods = { ArcadeSim: null, attachKeyboard: null, KEYBOARD_HELP: null, Remot
 async function loadMods() {
   const tryImport = async (p) => { try { return await import(p); } catch (e) { console.warn('optional module unavailable:', p, e && e.message); return null; } };
   const [simM, kbM, remM, chM] = await Promise.all([
-    Q.get('stub') === '1' ? null : tryImport(Q.get('engine') === 'v2' ? './engine/sim.js' : './sim/arcade.js'), tryImport('./input/keyboard.js'), tryImport('./input/remote.js'), tryImport('./view/character/index.js'),
+    Q.get('stub') === '1' ? null : tryImport(Q.get('engine') === 'v1' ? './sim/arcade.js' : './engine/sim.js'), tryImport('./input/keyboard.js'), tryImport('./input/remote.js'), tryImport('./view/character/index.js'),
   ]);
   mods.ArcadeSim = simM && simM.ArcadeSim; mods.attachKeyboard = kbM && kbM.attachKeyboard; mods.KEYBOARD_HELP = kbM && kbM.KEYBOARD_HELP;
   mods.RemoteAdapter = remM && (remM.RemoteAdapter || remM.RemoteInput); mods.createCharacter = chM && chM.createCharacter; mods.DEFAULT_LOOKS = chM && chM.DEFAULT_LOOKS;
@@ -147,6 +147,16 @@ function popAtPlayer(i, text, kind, sub, dy = 2.55) {
 }
 function popCenter(text, kind, sub, fy = 0.34) { hud.pop(text, kind, stage.size.w / 2, stage.size.h * fy, sub); }
 
+/** Immediate racket whoosh when the human's swing starts (before any contact); harder swings are louder / higher. */
+function whoosh(e) {
+  try {
+    const air = !!e.air, serve = e.shot === 'serve';
+    const g = serve ? 0.2 : air ? 0.17 : 0.13, f = serve ? 900 : 1500;
+    sfx._noise(0.13, { type: 'bandpass', freq: f * 0.7, q: 0.8, gain: g, attack: 0.03, decay: 0.1, pan: -0.1 });
+    sfx._noise(0.09, { type: 'bandpass', freq: f * 1.5, q: 1.1, gain: g * 0.7, attack: 0.05, decay: 0.05, when: 0.04, pan: -0.1 });
+  } catch (err) { /* audio must never break the game */ }
+}
+
 function dispatch(events, state) {
   for (let k = 0; k < events.length; k++) {
     const e = events[k];
@@ -166,6 +176,7 @@ function dispatch(events, state) {
         }
         break;
       }
+      case 'swingstart': if (e.by === humanIdx) whoosh(e); break;
       case 'bounce': sfx.bounce(e); break;
       case 'net': sfx.net(e); sfx.ooh(); break;
       case 'whiff': sfx.handleEvents([e], state); if (state.players[e.by] && state.players[e.by].isHuman) popAtPlayer(e.by, '挥空', 'wide', ''); break;

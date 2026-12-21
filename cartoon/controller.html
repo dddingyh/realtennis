@@ -18,6 +18,7 @@
     <div class="rtt" id="rtt">— ms</div>
     <button class="icon-btn" id="btn-settings" aria-label="设置">⚙</button>
   </div>
+    <div class="posebar" id="posebar" hidden><i></i><span>姿态串流中</span><button class="mini" id="btn-recenter">重置方向</button></div>
   <div class="sb-steps" id="conn-steps">
     <span data-s="sig">① 信令</span><span data-s="host">② 找主机</span><span data-s="p2p">③ 点对点</span>
     <em id="conn-msg"></em>
@@ -174,6 +175,7 @@
       </div>
       <div class="sim-row" id="sim-speed"><button data-v="0.7">轻</button><button data-v="1" class="on">中</button><button data-v="1.35">重</button></div>
       <button class="btn small" id="sim-swing">挥拍（空格）</button>
+      <button class="btn small" id="sim-lift">抬手抛球（T）</button>
       <button class="btn small" id="sim-net">上网 / 回底线（N）</button>
       <div class="sim-row"><label><input type="checkbox" id="sim-bh"> 反手</label><label><input type="checkbox" id="sim-hz"> 100Hz</label><label><input type="checkbox" id="sim-walk"> 走路</label></div>
       <small>数字键 1–4 = 直接挥该球路；P = 暂停</small>

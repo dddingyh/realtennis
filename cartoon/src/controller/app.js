@@ -32,6 +32,7 @@ const S = {
   zone: 'base', zoneGuess: null, youServe: false, tossUp: false, phase: '', pointText: '',
   clockOffset: 0, samples: 0, swings: 0, sent: 0, warmCount: 0, mode: 'intro', timings: [],
   net: { state: 'connecting', message: '', rtt: null }, lastSwing: null,
+  pose: false, poseSent: 0, poseT: -1e9, dbgSeq: 0, tossSentAt: -1e9, tosses: 0, wantRecenter: false,
 };
 let gesture = makeGesture();
 function makeGesture() { return createArcadeGesture({ hand: S.hand || 'R', accSign: S.accSign }); }
@@ -109,8 +110,16 @@ const send = (m, o) => (client ? client.send(m, o) : false);
 function sendHello() { send({ t: 'hello', v: PROTOCOL_VERSION, hand: S.hand || 'R', ua: '', calibrated: false }); }
 
 // ---------------------------------------------------------------- host -> phone
+function setPoseMode(on) {
+  S.pose = !!on;
+  $('posebar').hidden = !S.pose;
+  if (S.pose) { S.wantRecenter = true; tryRecenter(); }     // streaming starts with "where the phone points now = forward"
+  syncArm();
+}
+function tryRecenter() { if (gesture.recenter()) { S.wantRecenter = false; toast('方向已重置', 900); return true; } return false; }
 function onNetMessage(m) {
-  if (m.t === 'haptic') vibrate(m.pattern);
+  if (m.t === 'mode') setPoseMode(m.pose);
+  else if (m.t === 'haptic') vibrate(m.pattern);
   else if (m.t === 'fb') showFeedback(m);
   else if (m.t === 'state') applyState(m);
 }
@@ -139,9 +148,10 @@ function applyState(m) {
   sp.hidden = !(serving || prep); $('s-play').classList.toggle('serving', serving || prep);
   if (prep) { sp.className = 'serve-prompt wait'; sp.innerHTML = '准备发球…<small>马上就轮到你抛球</small>'; }
   else if (serving) {
-    sp.className = 'serve-prompt' + (m.tossUp ? '' : ' up');
-    sp.innerHTML = m.tossUp ? '再挥拍：发球！<small>球到最高点时挥，越准越快</small>' : '挥拍抛球<small>抛起后再挥一次拍发球</small>';
+    sp.className = 'serve-prompt' + (m.tossUp ? ' hit-now' : ' up');
+    sp.innerHTML = m.tossUp ? '球到最高点时挥拍！<small>越接近最高点，发球越快越准</small>' : '抬手抛球<small>把手机向上一抬（或点这里）→ 球到最高点时挥拍</small>';
   }
+  syncArm();
   if (m.paused !== S.paused) { S.paused = m.paused; renderPause(); }
 }
 function renderPause() { $('pause-overlay').hidden = !S.paused; $('btn-pause').textContent = S.paused ? '▶' : '⏸'; }
@@ -217,10 +227,38 @@ function waitForSamples(ms) {
 // ---------------------------------------------------------------- swing pipeline
 function feed(s) {
   S.samples++;
-  for (const ev of gesture.push(s)) onSwing(ev);
+  for (const ev of gesture.push(s)) { if (ev.type === 'toss') onToss(ev); else if (ev.type === 'swing') onSwing(ev); }
+  if (S.pose) streamPose();
+}
+// ~60 Hz pose stream (unreliable channel) built from the recognizer's OWN fused orientation: the lab shows what the detector sees.
+function streamPose() {
+  if (S.wantRecenter) tryRecenter();
+  const p = gesture.poseIfDue(60);
+  if (!p) return;
+  if (send({ t: 'pose', q: p.q, w: p.w, a: p.a, ts: p.ts + S.clockOffset }, { unreliable: true })) S.poseSent++;
+}
+// toss arming: lift detection is only active while a toss would be accepted (our serve, ball not up yet) or while the lab streams
+function syncArm() {
+  const serveOk = S.mode === 'play' && S.youServe && !S.tossUp && S.phase === 'serving' && !S.paused;
+  const on = (serveOk || S.pose) && performance.now() - S.tossSentAt > 1500;
+  if (on !== gesture.tossArmed) gesture.armToss(on);
+}
+function sendToss(how) {
+  S.tossSentAt = performance.now(); S.tosses++; S.lastToss = how;
+  gesture.armToss(false);
+  vibrate(14); snd.tone && snd.tone(440, 0.06, 'sine', 0.1, 0, 660);
+  return send({ t: 'btn', id: 'toss' });
+}
+function onToss(ev) {
+  if (S.demo && !client) return;
+  sendToss('lift');
+  const sp = $('serve-prompt'); sp.classList.add('hit'); setTimeout(() => sp.classList.remove('hit'), 400);
 }
 function onSwing(ev) {
   S.swings++; S.lastSwing = ev;
+  vibrate(12);                                  // immediate tick on detection (Android; iOS has no vibration API - silently nothing)
+  if (S.pose) send({ t: 'swingdbg', shot: ev.shot, rawShot: ev.rawShot, side: ev.side, power: ev.power, conf: ev.conf, speedDps: ev.speedDps,
+    rise: ev.rise, face: ev.face, emitDelayMs: ev.emitDelayMs, unsure: !!ev.unsure, ts: ev.ts + S.clockOffset, seq: ++S.dbgSeq });
   if (S.mode === 'warm') { warmSwing(ev); return; }
   if (S.mode !== 'play') return;
   const msg = toSwingMessage(ev, { clockOffsetMs: S.clockOffset, adjustMs: S.adj, override: S.override });
@@ -337,6 +375,15 @@ function bindPlay() {
   };
   tog('tog-snd', 'snd', '声音'); tog('tog-vib', 'vib', '震动');
 
+  const sp = $('serve-prompt');
+  sp.addEventListener('pointerdown', (e) => {
+    if (!sp.classList.contains('up') || S.paused) return;
+    e.preventDefault(); sp.classList.add('pressed'); sendToss('tap');
+  });
+  const spRel = () => sp.classList.remove('pressed');
+  sp.addEventListener('pointerup', spRel); sp.addEventListener('pointercancel', spRel); sp.addEventListener('pointerleave', spRel);
+  $('btn-recenter').addEventListener('click', () => { if (!tryRecenter()) toast('请先把手机拿稳再试一次'); send({ t: 'btn', id: 'recenter' }); vibrate(15); });
+
   const setPause = (p) => { S.paused = p; renderPause(); send({ t: 'btn', id: p ? 'pause' : 'resume' }); vibrate(15); };
   $('btn-pause').addEventListener('click', () => setPause(!S.paused));
   $('btn-resume').addEventListener('click', () => setPause(false));
@@ -361,7 +408,7 @@ function bindSettings() {
   seg('set-hand', (v) => setHand(v));
   seg('set-vib', (v) => { S.vib = v === '1'; $('tog-vib').setAttribute('aria-pressed', String(S.vib)); if (S.vib) vibrate(30); });
   seg('set-snd', (v) => { S.snd = v === '1'; $('tog-snd').setAttribute('aria-pressed', String(S.snd)); snd.ok(); });
-  seg('set-sign', (v) => { S.accSign = Number(v); gesture = makeGesture(); toast('已切换重力方向'); });
+  seg('set-sign', (v) => { S.accSign = Number(v); gesture = makeGesture(); if (S.pose) S.wantRecenter = true; toast('已切换重力方向'); });
   $('set-adj').addEventListener('input', (e) => { S.adj = Number(e.target.value); refreshSettings(); save(); });
   $('btn-adj-zero').addEventListener('click', () => { S.adj = 0; refreshSettings(); save(); });
   $('btn-adj-auto').addEventListener('click', () => { const a = avgTiming(); if (a === null) return; S.adj = Math.max(-150, Math.min(150, Math.round(S.adj + a))); S.timings = []; refreshSettings(); save(); toast(`已校正：${S.adj > 0 ? '提前' : '延后'} ${Math.abs(S.adj)} ms`); });
@@ -394,6 +441,9 @@ function bindSim() {
   document.querySelectorAll('#sim-shots button').forEach((b) => b.addEventListener('click', () => { shot = b.dataset.shot; mark(); swing(); }));
   document.querySelectorAll('#sim-speed button').forEach((b) => b.addEventListener('click', () => { speed = Number(b.dataset.v); mark(); }));
   $('sim-swing').addEventListener('click', () => swing());
+  // serve toss: the hand rises ~35 cm (phone lift); optional o = {h, dur, hold, ret, pitchDeg}
+  const lift = (o = {}) => { if (!phoneSim) return false; phoneSim.startLift(o); return true; };
+  $('sim-lift').addEventListener('click', () => lift());
   $('sim-net').addEventListener('click', () => $('btn-net').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })));
   $('sim-walk').addEventListener('change', (e) => phoneSim && phoneSim.setWalk(e.target.checked ? { bob: 0.02, f: 1.9, sway: 6, arm: 5 } : null));
   $('sim-hz').addEventListener('change', (e) => {
@@ -406,10 +456,11 @@ function bindSim() {
     const map = { 1: 'topspin', 2: 'flat', 3: 'slice', 4: 'lob' };
     if (map[k]) { shot = map[k]; mark(); swing(); }
     else if (k === ' ' || k === 'enter') { if (e.target.tagName !== 'BUTTON') { e.preventDefault(); swing(); } }
+    else if (k === 't') lift();
     else if (k === 'n' && S.mode === 'play') $('sim-net').click();
     else if (k === 'p' && S.mode === 'play') $('btn-pause').click();
   });
-  window.__ctl.swing = swing;
+  window.__ctl.swing = swing; window.__ctl.lift = lift;
   Object.defineProperty(window.__ctl, 'phoneSim', { get: () => phoneSim });
 }
 
@@ -424,7 +475,7 @@ function gripSvg(hand) {
   return body + t(34, '拍头 = 手机顶端') + t(62, '屏幕 = 拍面') + t(90, '握在手机下端');
 }
 function init() {
-  window.__ctl = { S, get gesture() { return gesture; }, get client() { return client; }, snd };
+  window.__ctl = { S, setPoseMode, get gesture() { return gesture; }, get client() { return client; }, snd };
   document.addEventListener('touchmove', (e) => { if (document.body.classList.contains('playing') && !e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });
   ['gesturestart', 'gesturechange', 'dblclick'].forEach((n) => document.addEventListener(n, stopBubble));
   document.addEventListener('contextmenu', stopBubble);
@@ -448,6 +499,7 @@ function init() {
   $('btn-warm-go').addEventListener('click', enterPlay);
   $('btn-warm-skip').addEventListener('click', enterPlay);
   bindPlay(); bindSettings();
+  setInterval(syncArm, 250);
   if (SIM) bindSim();
   renderNet();
   if (params.get('debug') === '1') $('debug').hidden = false;

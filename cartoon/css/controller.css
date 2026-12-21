@@ -181,3 +181,17 @@ input[type=range] { width: 100%; accent-color: var(--orange); height: 28px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .play.serving .fb-main { font-size: clamp(44px, min(10vh, 22vw), 80px); } .play.serving .fb-arrow { width: 42px; height: 42px; } .play.serving .stars { font-size: 22px; } .play.serving .fb-ms { font-size: 17px; }
+
+/* ---- racket pose lab: streaming indicator + recenter; serve = big toss tap area ---- */
+.posebar { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-size: 12px; font-weight: 800; color: #0a6a3c; }
+.posebar[hidden] { display: none; }
+.posebar i { width: 9px; height: 9px; border-radius: 50%; background: #1fc46a; animation: pulse 1s infinite; }
+.posebar span { flex: 1; line-height: 1.2; }
+.posebar .mini { appearance: none; border: var(--bw) solid var(--ink); background: var(--white); color: var(--ink); font-weight: 900; font-size: 12px; padding: 5px 8px; border-radius: 10px; box-shadow: 0 2px 0 var(--ink); touch-action: manipulation; }
+.posebar .mini:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--ink); }
+.serve-prompt { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.serve-prompt.up { flex: 1 1 auto; min-height: 22vh; max-height: 34vh; display: flex; flex-direction: column; justify-content: center; font-size: 38px; }
+.serve-prompt.up small { font-size: 15px; margin-top: 4px; }
+.serve-prompt.up.hit { animation: none; background: #ffe56b; }
+.serve-prompt.hit-now { background: #8ff0a8; }
+.serve-prompt.pressed { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }

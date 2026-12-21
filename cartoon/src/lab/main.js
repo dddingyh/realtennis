@@ -126,7 +126,8 @@ function onEvent(e, state) {
     onLanding(e);
     if (rec) { rec.bounces++; if (rec.bounces === 1) { rec.landing = { x: e.pos.x, z: e.pos.z }; rec.landIdx = rec.pts.length; } else if (rec.bounces >= 2) finalizeRec(); }
   } else if (type === 'net') { /* path continues */ }
-  else if (type === 'whiff') { if (e.by === 0) stats.whiffs++; }
+  else if (type === 'whiff') { if (e.by === 0 && e.reason !== 'toss') stats.whiffs++; }
+  else if (type === 'swingstart') { /* immediate swing animation started (e.by, e.shot, e.side, e.air) */ }
   else if (type === 'point') {
     finalizeRec(); if (cfg.mode !== 'rally') feedTimer = Math.min(feedTimer, Math.max(0.8, cfg.machine.interval * 0.5));
   } else if (type === 'phase') {

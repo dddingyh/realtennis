@@ -40,11 +40,23 @@ export function sanitize(m) {
         aimX: optNum(m.aimX, -1, 1), lift: optNum(m.lift, 0, 1), spin: optNum(m.spin, -1, 1), exec: optNum(m.exec, 0, 1),
         speedDps: optNum(m.speedDps, 0, 5000) };
     case 'btn': {
-      const ids = ['serve', 'pause', 'resume', 'shotOverride', 'net'];   // 'net' = arcade one-button net rush (value true|false|'toggle')
+      const ids = ['serve', 'pause', 'resume', 'shotOverride', 'net', 'toss', 'recenter'];   // toss = serve lift / 抛球 tap; recenter = 重置方向 (racket lab)   // 'net' = arcade one-button net rush (value true|false|'toggle')
       if (!ids.includes(m.id)) return null;
       if (m.id === 'net') return { t: 'btn', id: 'net', value: m.value === true || m.value === false ? m.value : 'toggle' };
       return { t: 'btn', id: m.id, value: m.value };
     }
+    case 'pose': {      // racket lab: fused phone orientation, ~60 Hz on the unreliable channel
+      const v3 = (a, lim) => (Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? a.map((x) => clamp(x, -lim, lim)) : null);
+      if (!Array.isArray(m.q) || m.q.length !== 4 || !m.q.every(Number.isFinite)) return null;
+      return { t: 'pose', q: m.q.map((x) => clamp(x, -1, 1)), w: v3(m.w, 20000) || [0, 0, 0], a: v3(m.a, 400) || [0, 0, 0], ts: num(m.ts) };
+    }
+    case 'swingdbg': {  // racket lab: diagnostics of every detected swing
+      const str = (x, n = 12) => (typeof x === 'string' ? x.slice(0, n) : '');
+      return { t: 'swingdbg', shot: str(m.shot), rawShot: str(m.rawShot), side: SIDES.includes(m.side) ? m.side : '', power: clamp(num(m.power), 0, 1), conf: clamp(num(m.conf), 0, 1),
+        speedDps: clamp(num(m.speedDps), 0, 20000), rise: optNum(m.rise, -180, 180), face: optNum(m.face, -180, 180), emitDelayMs: optNum(m.emitDelayMs, 0, 5000),
+        unsure: !!m.unsure, ts: num(m.ts), seq: num(m.seq) };
+    }
+    case 'mode': return { t: 'mode', pose: !!m.pose };
     case 'ping': return { t: 'ping', id: num(m.id), ts: num(m.ts) };
     case 'pong': return { t: 'pong', id: num(m.id), ts: num(m.ts), phoneTs: m.phoneTs === undefined ? undefined : num(m.phoneTs), hostTs: m.hostTs === undefined ? undefined : num(m.hostTs) };
     case 'welcome': return { t: 'welcome', v: num(m.v, 1), player: num(m.player, 0) };

@@ -62,6 +62,8 @@ export const DEFAULTS = Object.freeze({
   minPeakDps: 380,     // a window must reach this peak to count as a swing
   decisionMs: 70,      // time after peak before the event is emitted (follow-through features)
   refractoryMs: 450,
+  dropFrac: 0.75,      // emit once the smoothed |omega| fell below this fraction of the peak (after decisionMs)
+  forceMult: 2.2,      // ... or unconditionally after decisionMs * forceMult
   maxWindowMs: 1500,
   quietAbortMs: 260,
   preRollMs: 120,
@@ -457,7 +459,7 @@ export function createRecognizer(opts = {}) {
       if (w > win.peak) { win.peak = w; win.tPeak = t; }
       if (sm > cfg.endDps) win.tLast = t;
       const sinceP = t - win.tPeak;
-      if (win.peak >= cfg.minPeakDps && ((sinceP >= cfg.decisionMs && sm < 0.75 * win.peak) || sinceP >= cfg.decisionMs * 2.2)) {
+      if (win.peak >= cfg.minPeakDps && ((sinceP >= cfg.decisionMs && sm < cfg.dropFrac * win.peak) || sinceP >= cfg.decisionMs * cfg.forceMult)) {
         emitSwing(out);
         refractoryUntil = win.tPeak + cfg.refractoryMs;
         tiltHoldUntil = t + cfg.tiltHoldMs;
@@ -524,6 +526,11 @@ export function createRecognizer(opts = {}) {
     get calibratedCount() { return Object.fromEntries(Object.entries(calib.samples).map(([k, v]) => [k, v.length])); },
     debug() { return { state, w: wPrev, tiltDeg: tiltDeg.slice(), rotUnit, tilt: tiltSm.slice() }; },
     classify,
+    // latest fused sample: q = device->world quaternion [w,x,y,z] (world z = up, yaw arbitrary), ww = world angular velocity (rad/s),
+    // lw = world linear acceleration (m/s2, gravity removed), w = |omega| (deg/s). null before the first sample.
+    current() { const b = buf[buf.length - 1]; return b ? { t: b.t, q: b.q, ww: b.ww, lw: b.lw, w: b.w } : null; },
+    // forget the refractory period (a toss / serve lift is not a swing, so it must never delay the next real swing)
+    clearRefractory() { refractoryUntil = -Infinity; if (state === 'cool') state = 'idle'; },
     reset() { q = null; prev = null; buf.length = 0; state = 'idle'; win = null; refractoryUntil = -Infinity; },
   };
 }

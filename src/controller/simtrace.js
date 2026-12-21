@@ -139,7 +139,7 @@ export class PhoneSim {
   //   - = closing / rolling over), jerk 0..1 (shaky, uneven acceleration + face wobble), truncate 0..1 (abrupt stop
   //   right after contact instead of a follow-through).
   startSwing({ shot = 'flat', side = 'fh', speed = 1, sloppy = 0, contactYaw = null, pathDeg = null, faceDeg = null, rollDps = null,
-    jerk = 0, truncate = 0, extra = {} } = {}) {
+    jerk = 0, truncate = 0, extra = {}, chain = false, prepS = null, followS = 0.25, retS = 0.9, chainMaxDps = 300 } = {}) {
     const A = ARCHETYPES[shot], r = this.rng;
     const mirrorGeo = (this.hand === 'R') === (side === 'bh');
     const sp = speed * r.range(0.9 - 0.25 * sloppy, 1.15 + 0.3 * sloppy);
@@ -158,7 +158,8 @@ export class PhoneSim {
     const fz = (side === 'fh' ? 1 : -1) * (this.flip ? -1 : 1);
     // backswing duration: keep its peak angular speed (~1.875*angle/T for a min-jerk move) below ~280 deg/s
     const backAngle = Math.hypot(90 - P.psi0, P.theta0, P.e0, P.thl - 30);
-    const prep = Math.max(r.range(0.9, 1.25), 1.875 * backAngle / 280), hold = r.range(0.08, 0.2);
+    const prepRand = r.range(0.9, 1.25), hold = r.range(0.08, 0.2);
+    let prep = Math.max(prepS !== null ? prepS : prepRand, 1.875 * backAngle / 280);
     const Rn0 = toR(this.neutralGeom(this.hand === 'L'), this.flip ? -1 : 1);
     const gn0 = this.neutralGeom(this.hand === 'L');
     const g0 = swingGeometry(P, 0), g0m = mirrorGeo ? mirrorX(g0) : g0;
@@ -166,12 +167,30 @@ export class PhoneSim {
     const truth = { contactT: null, shot, side, hand: this.hand, speed: sp, D,
       contactYaw: psiC, aimDeg: mirrorGeo ? psiC : -psiC,          // + = face points to the player's right
       pathDeg: Math.atan2(dtheta, dpsi) / DEG, faceDeg: ec, rollDps: de * PROFILE.sDotPk / D, jerk, truncate };
-    this.script = { t0: this.tick, prep, hold, D, P, mirrorGeo, fz, Rn0, pn0: gn0.p, Rs, ps: g0m.p, follow: 0.25, ret: 0.9, truth };
+    let Rfrom = null, pfrom = null;
+    if (chain) {                // rally: the backswing starts from wherever the racket is now (follow-through), not from the ready pose
+      const cur = this.basePose(this.tick); Rfrom = cur.R; pfrom = cur.p;
+      const ang = Math.hypot(...rotAxisAngle(mmul(mT(Rfrom), Rs)));
+      prep = Math.max(prepS !== null ? prepS : 0, 1.875 * (ang / DEG) / chainMaxDps);   // backswing peak speed <= chainMaxDps
+      truth.chainAngleDeg = ang / DEG;
+    }
+    truth.prep = prep;
+    this.script = { t0: this.tick, prep, hold, D, P, mirrorGeo, fz, Rn0, pn0: gn0.p, Rs, ps: g0m.p, follow: followS, ret: retS, truth, chain, Rfrom, pfrom };
     this.contactTrack = { best: 0, t: 0 };
     return truth;
   }
 
+  // arm lift (serve toss): hand rises h metres in `dur` s, holds, comes back; head pitches up by pitchDeg at the top
+  startLift({ h = 0.35, dur = 0.45, hold = 0.3, ret = 0.7, pitchDeg = 8 } = {}) { this.lift = { t0: this.tick, h, dur, hold, ret, pitch: pitchDeg }; }
   poseAt(tk) {
+    const b = this.basePose(tk), L = this.lift;
+    if (!L) return b;
+    const ts = (tk - L.t0) / 1000;
+    let u = 0;
+    if (ts < L.dur) u = minJerk(ts / L.dur); else if (ts < L.dur + L.hold) u = 1; else if (ts < L.dur + L.hold + L.ret) u = 1 - minJerk((ts - L.dur - L.hold) / L.ret); else this.lift = null;
+    return { R: mmul(rotVec([L.pitch * DEG * u, 0, 0]), b.R), p: vadd(b.p, [0, 0, L.h * u]) };
+  }
+  basePose(tk) {
     const t = tk / 1000;
     const sc = this.script;
     let R, p;
@@ -188,7 +207,11 @@ export class PhoneSim {
     } else {
       const ts = (tk - sc.t0) / 1000;
       const tPrep = sc.prep, tHold = tPrep + sc.hold, tSw = tHold + sc.D, tFol = tSw + sc.follow, tEnd = tFol + sc.ret;
-      if (ts < tPrep) {
+      if (ts < tPrep && sc.chain) {
+        const u = minJerk(ts / tPrep);
+        R = mslerp(sc.Rfrom, sc.Rs, u); p = vadd(vmul(sc.pfrom, 1 - u), vmul(sc.ps, u));
+      }
+      else if (ts < tPrep) {
         // backswing: interpolate the stroke parameters from the ready pose (head forward) to the swing start, so the
         // racket turns back the way a real backswing does (opposite yaw to the forward swing); blend out any tilt offset.
         const u = minJerk(ts / tPrep), P = sc.P, lerp = (a, b) => a + (b - a) * u;

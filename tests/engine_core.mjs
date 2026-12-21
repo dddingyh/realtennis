@@ -60,22 +60,22 @@ console.log('timing windows');
     const whiff = sim.log.find((e) => e.type === 'whiff');
     return { hit: r && r.hit, whiff };
   };
-  const cases = [[0, 'perfect'], [20, 'perfect'], [-20, 'perfect'], [-70, 'early'], [-120, 'early'], [70, 'late'], [95, 'late'], [-170, 'wide'], [-210, 'wide']];
+  const cases = [[0, 'perfect'], [20, 'perfect'], [-20, 'perfect'], [-70, 'early'], [-120, 'early'], [70, 'late'], [95, 'late'], [-260, 'wide'], [-310, 'wide']];
   for (const [off, want] of cases) {
     const x = lab(off, 'keyboard');
     check(`t=${off} ms -> ${want}`, x.hit && x.hit.timing === want, x.hit ? `${x.hit.timing} ${x.hit.timingMs} ms` : 'no hit');
   }
-  const w1 = lab(-300, 'keyboard'), w2 = lab(300, 'keyboard');
-  check('|t| > 240 ms whiffs (early)', !w1.hit && w1.whiff && w1.whiff.reason === 'early');
-  check('|t| > 240 ms whiffs (late)', !w2.hit && !!w2.whiff);
-  const k = lab(-280, 'keyboard'), rm = lab(-280, 'remote');
-  check('remote window is a little wider than keyboard (t=-280 ms)', !k.hit && rm.hit && rm.hit.timing === 'wide', rm.hit ? rm.hit.timing : 'no hit');
-  const rp = lab(41, 'remote'), kp = lab(41, 'keyboard');   // lag set to 0 in feedAndSwing
-  check('remote "perfect" band is wider (t=+41 ms)', rp.hit && rp.hit.timing === 'perfect' && kp.hit && kp.hit.timing === 'late');
+  const w1 = lab(-460, 'keyboard'), w2 = lab(300, 'keyboard');
+  check('t < -400 ms whiffs (early)', !w1.hit && w1.whiff && w1.whiff.reason === 'early');
+  check('t > +270 ms whiffs (late)', !w2.hit && !!w2.whiff);
+  const k = lab(-420, 'keyboard'), rm = lab(-420, 'remote');
+  check('remote window is a little wider than keyboard (t=-420 ms)', !k.hit && rm.hit && rm.hit.timing === 'wide', rm.hit ? rm.hit.timing : 'no hit');
+  const rp = lab(56, 'remote'), kp = lab(56, 'keyboard');   // lag set to 0 in feedAndSwing
+  check('remote "perfect" band is wider (t=+56 ms)', rp.hit && rp.hit.timing === 'perfect' && kp.hit && kp.hit.timing === 'late');
   // wide = weak mishit that usually goes out
   let outW = 0, nW = 0, qW = [], qP = [];
   for (let s = 0; s < 24; s++) {
-    const { sim, r } = feedAndSwing(0, 1.5, 175 + (s % 5) * 10, { seed: 40 + s });
+    const { sim, r } = feedAndSwing(0, 1.5, 200 + (s % 5) * 10, { seed: 40 + s });
     if (r && r.hit) { qW.push(r.hit.quality); const f = flightInfo(sim); nW++; if (f.netHit || !f.landing || !f.landing.in) outW++; }
     const p = feedAndSwing(0, 1.5, 0, { seed: 40 + s }); if (p.r && p.r.hit) qP.push(p.r.hit.quality);
   }
@@ -428,7 +428,7 @@ console.log('serve');
   check('contact at the toss apex gives the fastest serve', rows.every((r) => r.kmh <= mid.kmh + 0.01), `${f1(mid.kmh)} km/h`);
   check('pace falls off monotonically with |apex offset|', rows[3].kmh >= rows[2].kmh && rows[2].kmh >= rows[1].kmh && rows[5].kmh >= rows[6].kmh && rows[6].kmh >= rows[7].kmh);
   check('first serves reach the contract speed (<= 170 km/h, perfect >= 135)', mid.kmh >= 135 && Math.max(...rows.map((r) => r.kmh)) <= 170);
-  check('well-timed serves are mostly in; badly timed serves fault much more', mid.fault <= 30 && rows[0].fault >= 55 && rows[8].fault >= 55, `perfect ${mid.fault.toFixed(0)}%, -200 ms ${rows[0].fault.toFixed(0)}%, +200 ms ${rows[8].fault.toFixed(0)}%`);
+  check('well-timed serves are mostly in; badly timed serves fault more but are still mostly in (Switch-like)', mid.fault <= 30 && rows[0].fault >= mid.fault && rows[8].fault >= mid.fault && rows[0].fault <= 60 && rows[8].fault <= 60, `perfect ${mid.fault.toFixed(0)}%, -200 ms ${rows[0].fault.toFixed(0)}%, +200 ms ${rows[8].fault.toFixed(0)}%`);
   // serve direction: early/late picks wide/T (target x along the box)
   const xs = [-100, -50, 0, 50, 100].map((off) => { const sm = mkSim({ seed: 3 }); doServe(sm, { offsetMs: off, power: 0.8 }); return sm.lastShot.target.x; });
   console.log('   serve target x for apex offset -100..+100 ms: ' + xs.map(f2).join(' '));
@@ -453,8 +453,8 @@ console.log('serve');
       gm.push({ hand, fwd, lat, h: e.pos.y, yJump, step: Math.abs(feet.z - startZ), plannedOK: planned && Math.abs(planned.fwd - fwd) < 0.1 && Math.abs(planned.h - e.pos.y) < 0.1, c: P.anim.contact });
     }
     console.log('   serve contact (fwd, lat, height, jump y, step in): ' + gm.map((g) => `${g.hand}: ${f2(g.fwd)} ${f2(g.lat)} ${f2(g.h)} ${f2(g.yJump)} ${f2(g.step)}`).join(' | '));
-    check('ideal serve hit: ball 0.35-0.55 m in front of the feet-at-contact, 2.70-2.85 m high, racket-side 0.10-0.25 m, server in the air (y >= 0.18)',
-      gm.every((g) => g.fwd >= 0.35 && g.fwd <= 0.55 && g.h >= 2.70 && g.h <= 2.85 && g.lat >= 0.10 && g.lat <= 0.25 && g.yJump >= 0.18));
+    check('ideal serve hit: ball 0.35-0.55 m in front of the feet-at-contact, 2.95-3.05 m high, racket-side 0.10-0.25 m, server in the air (y >= 0.18)',
+      gm.every((g) => g.fwd >= 0.35 && g.fwd <= 0.55 && g.h >= 2.95 && g.h <= 3.05 && g.lat >= 0.10 && g.lat <= 0.25 && g.yJump >= 0.18));
     check('server steps 0.1-0.5 m into the court while jumping; anim.contact was planned from the toss (matches the real hit)', gm.every((g) => g.step >= 0.1 && g.step <= 0.5 && g.plannedOK));
     // jump profile: leaves the ground, lands again, and the server then continues normally
     const s3 = mkSim({ seed: 12 });
@@ -463,23 +463,23 @@ console.log('serve');
     check('jump: y rises to ~0.25 m and the server is back on the ground within ~0.35 s of the hit', Math.max(...ys) >= 0.2 && Math.max(...ys) < 0.35 && ys[ys.length - 1] === 0, `max y ${f2(Math.max(...ys))}`);
     // early/late serve hits stay where the ball is: weaker when the height is off
     const hts = [-120, 0, 120].map((off) => { const s4 = mkSim({ seed: 12 }); doServe(s4, { offsetMs: off, power: 0.9 }); return { off, h: s4.lastShot.speedKmh, y: s4.log.find((e) => e.type === 'hit').pos.y }; });
-    check('contact height follows the ball: early hit higher, late hit lower, ideal in the clean band', hts[0].y > hts[1].y && hts[2].y < hts[1].y && Math.abs(hts[1].y - 2.775) < 0.08, hts.map((x) => f2(x.y)).join(' / '));
+    check('contact height follows the ball: early hit higher, late hit lower, ideal in the clean band', hts[0].y > hts[1].y && hts[2].y < hts[1].y && Math.abs(hts[1].y - 3.0) < 0.08, hts.map((x) => f2(x.y)).join(' / '));
   }
   // second serve
   const sm = mkSim({ seed: 4 });
-  doServe(sm, { offsetMs: 270 });                                    // air ball -> fault
+  doServe(sm, { offsetMs: 0 }); sm._serveFault('out');                // fault
   stepWhile(sm, () => sm.phase !== 'serving');
   check('a bad first serve is a fault and the second serve is offered', sm.faultCount === 1 && sm.log.some((e) => e.type === 'call' && e.text === 'FAULT'));
   const first = []; const second = [];
   for (let s = 0; s < 8; s++) {
     const a = mkSim({ seed: 700 + s }); doServe(a, { offsetMs: 0, power: 1 }); first.push(a.lastShot.speedKmh);
-    const b = mkSim({ seed: 700 + s }); doServe(b, { offsetMs: 270 }); stepWhile(b, () => b.phase !== 'serving'); doServe(b, { offsetMs: 0, power: 1 }); second.push(b.lastShot.speedKmh);
+    const b = mkSim({ seed: 700 + s }); doServe(b, { offsetMs: 0 }); b._serveFault('out'); stepWhile(b, () => b.phase !== 'serving'); doServe(b, { offsetMs: 0, power: 1 }); second.push(b.lastShot.speedKmh);
   }
   check('the second serve is automatically safer (slower, more spin)', mean(second) < mean(first) * 0.8, `${f1(mean(second))} vs ${f1(mean(first))} km/h`);
   // double fault
   const df = mkSim({ seed: 4 });
-  doServe(df, { offsetMs: 270 }); stepWhile(df, () => df.phase !== 'serving'); doServe(df, { offsetMs: 270 });
-  stepWhile(df, () => df.phase === 'rally');
+  doServe(df, { offsetMs: 0 }); df._serveFault('out'); stepWhile(df, () => df.phase !== 'serving'); doServe(df, { offsetMs: 0 }); df._serveFault('out');
+  stepWhile(df, () => df.phase === 'rally'); for (let k = 0; k < 5; k++) stepOnce(df);
   check('double fault gives the point to the receiver', df.log.some((e) => e.type === 'call' && e.text === 'DOUBLE FAULT') && df.stats.doubleFaults[0] + df.stats.doubleFaults[1] === 1 && df.stats.points[1] === 1 && df.stats.points[0] === 0);
 }
 

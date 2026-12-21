@@ -1,11 +1,11 @@
 // Tunable constants of the arcade simulation (all times in SIM seconds unless noted, lengths in metres).
 
 // ---- timing -> direction (ARCADE.md 2.2). t = swingTime - idealContactTime.
-export const T_FULL = 0.150;        // |t| >= T_FULL => full lateral aim (|dir| = 1)
-export const T_MISS = 0.260;        // |t| beyond => whiff; between T_FULL and T_MISS = dragged wide, weak mishit
-export const T_PERFECT = 0.035;
-export const T_FULL_EARLY = 0.140, T_FULL_LATE = 0.100, T_MISS_LATE = 0.180;   // sided windows (a late swing is judged tighter)     // |t| <= this is labelled 'perfect'
-export const REMOTE = { T_MISS: 0.295, T_MISS_LATE: 0.215, T_PERFECT: 0.045 };   // a little more forgiving (latency jitter)
+export const T_FULL = 0.200;        // |t| >= T_FULL => full lateral aim (|dir| = 1)
+export const T_MISS = 0.400;        // |t| beyond => whiff; between T_FULL and T_MISS = dragged wide, weak mishit
+export const T_PERFECT = 0.050;
+export const T_FULL_EARLY = 0.200, T_FULL_LATE = 0.140, T_MISS_LATE = 0.270;   // sided windows (a late swing is judged tighter)     // |t| <= this is labelled 'perfect'
+export const REMOTE = { T_MISS: 0.435, T_MISS_LATE: 0.305, T_PERFECT: 0.060 };   // a little more forgiving (latency jitter)
 export const AIM_X = 3.45;          // lateral target (m) at |dir| = 1 (sidelines are at 4.115)
 export const AIM_WIDE = 3.4;        // extra metres of drag at |dir| = 1.7 (T_MISS)
 
@@ -40,11 +40,13 @@ export const STAMINA = { rush: 0.4, drain: 0.16, jog: 0.006, rest: 0.010, betwee
 
 // ---- serve
 export const SERVE = {
-  raise: 0.42,                      // swing 1 -> release of the ball (s)
+  raise: 0.25,                      // swing 1 -> release of the ball (s)
   releaseY: 2.0, apexY: 3.05,       // release height / apex height of the toss
-  catchAfter: 0.30,                 // no hit this long after the ideal contact => toss is wasted (re-toss, no fault)
+  catchAfter: 1.0,                  // no hit this long after the apex => toss is caught (re-toss, no fault)
+  catchY: 0.45,                     // ...or when the ball falls below this height (it lands ~0.79 s after the apex)
+  tSlow: 0.45,                      // serve timing error (s) of the slowest / least placed serve (still mostly in)
   contactBack: 0.12,
-  contactY: 2.775,                  // ideal contact height (after the apex on the way down; reachable with the jump)
+  contactY: 3.0,                     // ideal contact height (after the apex on the way down; reachable with the jump)
   releaseFwd: 0.35,                 // toss hand / release point in front of the feet
   contactFwd: 0.45,                 // ball in front of the feet-at-contact (0.35..0.55)
   contactLat: 0.17,                 // toward the racket-arm side (0.10..0.25)
@@ -80,7 +82,7 @@ export const LIFT_GAIN = 1.8, KICK_GAIN = 1.6, SKID_GAIN = 1.4, SIDE_KICK = 0.5;
 export const SIDE_SCALE = 1.0, SPIN_SCALE = 1.0, BALL_SPEED_SCALE = 1.0;
 // -- contact point -> face yaw psi (deg; + = pulled across the body): psi = G_T*clamp(-t/T_FULL) + G_F*(fwd-FWD_IDEAL) + G_L*(lat-LAT_IDEAL)
 export const G_T = 9, G_F = 2, G_L = 2.0, G_C = 0.9, PSI_MAX = 55;
-export const PSI_REF_DIST = 20, PSI_DIST_EXP = 0.8;                  // timing gain grows for short targets (volleys)
+export const PSI_REF_DIST = 20, PSI_DIST_EXP = 0.2;                  // timing gain grows for short targets (volleys)
 export const PSI_CURVE = 0.8;             // psi_t = G_T * (a|x| + (1-a)x^2), x = -t/T_FULL (a = 1 -> linear, as in the spec)
 export const PSI_T_CLAMP = 1.7;
 // -- sidespin: sideRpm = S_type * (k0 + k1 * |psi| / 30deg) (rpm, signed by stroke/hand in arcade.js)
@@ -102,7 +104,7 @@ export const Z_BACK = 13.7, Z_FRONT = 11.0, MARGIN_MIN = 0.12;       // preferre
 export const PACE_PEN_FH = 0.014, PACE_PEN_BH = 0.011;               // quality loss per m/s of incoming speed above 22 (bh steadier)
 export const FH_POWER = 1.04, BH_POWER = 0.97, TX_MAX = 7.5;
 
-export const VOLLEY_SCATTER = 1.7;                                    // volleys keep their risk when the global scatter is low
+export const VOLLEY_SCATTER = 1.3;                                    // volleys keep their risk when the global scatter is low
 export const RECOVER_SPEED = 0.85;                                     // recovery run speed (share of VMAX)
 export const BACKRUN = 0.62;                                         // speed factor when running straight away from the net (lobs!)
 export const LOCK_TIME = 0.45;                                       // side is locked this long before contact

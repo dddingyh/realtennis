@@ -8,6 +8,7 @@
 //                 btn {id:'net', value:true|false|'toggle'}  -> sim.setNet / sim.toggleNet
 //                 btn {id:'pause'|'resume'}                   -> sim.pause(bool)
 //                 btn {id:'shotOverride', value}              -> forced shot type for the next swings
+//                 btn {id:'toss'}                             -> sim.serveToss(i) (toss only; the next swing hits)
 //                 btn {id:'serve'}                            -> a swing (fallback when the phone cannot swing)
 // host -> phone   fb    {timing:'early'|'perfect'|'late'|'wide'|'whiff', timingMs, shot, quality, dir, side, serve, mishit, speedKmh}
 //                 state {phase, pointText, server, youServe, zone, tossUp, canServe, paused}
@@ -93,6 +94,11 @@ export class RemoteAdapter {
       case 'pause': this.paused = true; if (sim && sim.pause) sim.pause(true); this._sendState(sim && sim.state, true); break;
       case 'resume': this.paused = false; if (sim && sim.pause) sim.pause(false); this._sendState(sim && sim.state, true); break;
       case 'shotOverride': this.override = ['flat', 'topspin', 'slice', 'lob'].includes(msg.value) ? msg.value : null; break;
+      case 'toss': {                       // phone lift / on-screen 抛球 area: toss only (the next swing hits)
+        if (sim && typeof sim.serveToss === 'function') sim.serveToss(this.i);
+        else if (sim && sim.swing && sim.state && sim.state.match && sim.state.match.phase === 'serving' && sim.state.hint && !sim.state.hint.tossUp) sim.swing(this.i, { shot: this.override || 'topspin', power: 0.8, ageMs: 0, source: 'remote', side: 'auto' });
+        break;
+      }
       case 'serve': {
         const ph = sim && sim.state && sim.state.match ? sim.state.match.phase : null;
         if (sim && sim.swing && (ph === null || SERVE_PHASES.has(ph))) sim.swing(this.i, { shot: this.override || 'topspin', power: 0.8, ageMs: 0, source: 'remote', side: 'auto' });

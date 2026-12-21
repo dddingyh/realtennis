@@ -18,12 +18,16 @@ export const FORMATS = [
 ];
 export const DEFAULTS = {
   style: 'baseliner', level: 0.5, surface: 'hard', format: 'set', speed: 0.8, control: 'keyboard', hand: 'R', offset: 0,
-  look0: 0, look1: 1, charstyle: 'chibi', sound: true, timing: true, landing: true, speech: false,
+  look0: 0, look1: 1, charstyle: 'chibi', sound: true, timing: false, landing: true, speech: false,
 };
 const KEY = 'cartoon-tennis-settings-v1';
 
 export function loadSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { return { ...DEFAULTS }; }
+  try {
+    const o = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    if (!o.swMig) { o.swMig = 1; o.timing = false; }           // Switch-like default: no timing ring (still a menu toggle)
+    return o;
+  } catch (e) { return { ...DEFAULTS }; }
 }
 export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } }
 
@@ -100,7 +104,7 @@ export function createMenu(root, opts) {
     b.addEventListener('click', () => { S[key] = !S[key]; b.classList.toggle('on', S[key]); opts.onChange(S, key); });
     tg.appendChild(b);
   };
-  toggle('sound', '音效'); toggle('timing', '计时圈'); toggle('landing', '落点提示'); toggle('speech', '裁判报分');
+  toggle('sound', '音效'); toggle('timing', '计时圈（可选）'); toggle('landing', '落点提示'); toggle('speech', '裁判报分');
 
   // ---- right column
   const sCtl = section(Rr, '控制方式');

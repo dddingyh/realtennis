@@ -85,7 +85,7 @@ export function createRemoteHost({ onMessage = () => {}, onStatus = () => {}, lo
         }
         return;
       }
-      case 'tilt': case 'swing': case 'btn':
+      case 'tilt': case 'swing': case 'btn': case 'pose': case 'swingdbg':
         m.ageMs = clock.ageOf(m.ts, t2);
         if (m.t === 'btn') m.ageMs = Math.min(m.ageMs, 400);
         lastMsg = m; onMessage(m); return;

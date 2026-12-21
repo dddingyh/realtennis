@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>球拍姿态实验室</title>
+<link rel="stylesheet" href="css/racket.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<header id="top">
+  <b class="title">球拍姿态实验室</b>
+  <span class="pill" id="pill"><i></i><span id="pill-text">启动中…</span></span>
+  <span class="room" id="room-chip" hidden>房间号 <b id="room">—</b></span>
+  <span class="sp"></span>
+  <button id="btn-recenter" title="把手机当前朝向设为“正前方”（快捷键 R）">重置方向</button>
+  <button id="btn-clear">清除轨迹</button>
+  <button id="btn-conn">连接 / 二维码</button>
+  <a class="lnk" href="lab.html" title="网球物理实验室">物理实验室</a>
+</header>
+
+<main id="grid">
+  <section id="stage">
+    <canvas id="gl"></canvas>
+    <div class="cams" id="cams">
+      <button data-cam="behind" class="on">背后</button><button data-cam="side">侧面</button><button data-cam="top">俯视</button>
+    </div>
+    <div class="hud" id="hud">
+      <div><span>朝向</span><b id="h-yaw">—</b></div>
+      <div><span>拍头仰角</span><b id="h-pitch">—</b></div>
+      <div><span>拍面朝向</span><b id="h-face">—</b></div>
+      <div><span>|ω|</span><b id="h-w">—</b></div>
+      <div><span>拍头速度</span><b id="h-v">—</b></div>
+    </div>
+    <div class="legend"><span><i class="c1"></i>慢</span><span class="bar"></span><span><i class="c4"></i>快 8 m/s</span><em>拖尾 = 最近 1.2 秒拍头；虚影 = 上一次挥拍路径</em></div>
+    <div class="overlay" id="no-data">
+      <div id="no-data-msg">等待手机连接…<small>用手机扫描右侧二维码，点“开始”，选惯用手，握住手机像握球拍一样</small></div>
+    </div>
+  </section>
+
+  <aside id="side">
+    <section class="card" id="conn-card">
+      <h3>手机连接</h3>
+      <div class="conn">
+        <canvas id="qr" width="10" height="10"></canvas>
+        <div class="conn-t">
+          <div>扫码或输入房间号：<b class="big" id="room2">——</b></div>
+          <div class="muted small" id="conn-url"></div>
+          <div class="muted" id="conn-hint">手机端打开后点“开始”，选手即可；本页会自动开启姿态串流。</div>
+          <a class="lnk" id="sim-link" target="_blank" hidden>打开模拟手机页（?local=1&amp;sim=1）</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>实时曲线 <span class="muted">最近 3 秒</span></h3>
+      <canvas class="chart" id="ch-w" height="150"></canvas>
+      <canvas class="chart" id="ch-v" height="110"></canvas>
+      <canvas class="chart" id="ch-l" height="84"></canvas>
+      <div class="stats" id="stats">
+        <div><span>姿态包</span><b id="s-fps">— /s</b></div><div><span>延迟(年龄)</span><b id="s-age">— ms</b></div>
+        <div><span>往返 RTT</span><b id="s-rtt">— ms</b></div><div><span>总包数</span><b id="s-n">0</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>挥拍计数</h3>
+      <div class="counters" id="counters"></div>
+    </section>
+
+    <section class="card" id="acc-card">
+      <h3>识别准确度测试</h3>
+      <div class="prompt" id="prompt"><span id="prompt-main">点“开始测试”，然后按提示挥拍</span><small id="prompt-sub"></small></div>
+      <div class="prog"><i id="prog-bar"></i></div>
+      <div class="row">
+        <label>轮数 <select id="acc-rounds"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <button id="acc-start" class="primary">开始测试</button><button id="acc-skip">跳过这一个</button><button id="acc-stop">停止</button>
+      </div>
+      <div id="acc-tables"></div>
+      <div class="row"><button id="acc-copy">复制结果 JSON</button><span class="muted small" id="acc-copy-msg">做完后把 JSON 发给我们，用来调整识别</span></div>
+    </section>
+
+    <section class="card">
+      <h3>挥拍记录 <span class="muted">点一行可重看路径虚影</span></h3>
+      <div class="logwrap"><table id="log"><thead><tr><th>时间</th><th>类型</th><th>手</th><th>力度</th><th>置信</th><th>峰值°/s</th><th>上升°</th><th>拍面°</th><th>延迟ms</th><th></th></tr></thead><tbody id="log-body"></tbody></table></div>
+    </section>
+  </aside>
+</main>
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="src/racketlab/main.js"></script>
+</body>
+</html>

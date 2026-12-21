@@ -173,7 +173,7 @@ export class AIBrain {
 
 /** Level -> behaviour mapping (calibrated by tests/arcade_compete.mjs). */
 export const AI_TUNE = {
-  sigmaMin: 0.026, sigmaRange: 0.090, sigmaExp: 1.6,
+  sigmaMin: 0.036, sigmaRange: 0.106, sigmaExp: 2.2,   // casual-player calibration (docs/SWITCHLIKE.md): bot sigma 70 ms vs AI 0.2/0.5/0.8 -> bot wins ~60/45/30 %
   tacticLo: 0.90, tacticHi: 1.0,
   aimLo: 0.70, aimHi: 1.0,
   reactLo: 0.15, reactHi: 0.05,

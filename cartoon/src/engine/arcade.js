@@ -242,28 +242,35 @@ export class ArcadeSim2 {
     this._noteLag(p, src, o.ageMs || 0);
     this._lagUsed = lagUsed;
     if (this.phase === 'serving') return this._serveSwing(p, o, ts, src);
+    if (this.phase === 'serve-prep' && src === 'remote' && p.i === this.match.server) { this._tossQueued = this.time; return true; }   // phone swing a hair before the toss is possible: toss as soon as it is
     if (this.phase !== 'rally') return false;
-    if (p.cooldown > 0 || (p.sw && !p.sw.done)) return false;
+    if (this.time - (p.lastSwingAt ?? -9) < 0.08) return false;                     // only a double trigger of the same swing is dropped
     const plan = p.plan;
+    if (plan && plan.swing && !plan.resolved) return true;                          // this ball already has its swing (buffered until contact)
     const power = clamp(o.power ?? 0.6, 0, 1);
     const req = (o.shot === 'topspin' || o.shot === 'flat' || o.shot === 'slice' || o.shot === 'lob') ? o.shot : 'topspin';
     const win = this._win(src);
-    if (!plan || plan.swing || plan.expired) { this._airSwing(p, req, 'noball'); return true; }
+    if (!plan || plan.expired) { this._airSwing(p, req, 'noball'); return true; }
     const t = ts - (plan.tContact - lagUsed);       // ideal swing moment = natural contact - latency
     if (t < -win.T_MISS || t > win.T_MISS_LATE) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
     plan.swing = { ts, t, shot: req, power, src, win };
     const kind = this._kindFor(plan, req);
     const tr = Math.max(this.time, plan.tContact);
-    p.sw = { tr, kind, shot: kind === 'volley' || kind === 'smash' ? kind : req, side: plan.side, dpre: clamp(tr - ts + 0.07, 0.07, 0.3), done: false, whiff: false };
+    // The character starts to swing NOW (time-warped so the racket meets the ball at tr): wind-up shown from the moment the swing arrives.
+    p.sw = { tr, kind, shot: kind === 'volley' || kind === 'smash' ? kind : req, side: plan.side, dpre: clamp(tr - this.time + 0.1, 0.1, 0.9), done: false, whiff: false, t0: this.time };
     p.lastSwingAt = this.time;
+    this.emit({ type: 'swingstart', by: p.i, shot: p.sw.shot, side: plan.side, air: false, lead: Math.max(0, tr - this.time) / this.timeScale });
     if (tr <= this.time + 1e-9) this._resolve(p);
     return true;
   }
 
   _airSwing(p, req, reason) {
     const plan = p.plan;
-    p.sw = { tr: this.time + 0.12, kind: req, shot: req, side: plan ? plan.side : 'fh', dpre: 0.12, done: false, whiff: true };
-    p.cooldown = 0.42;
+    const side = plan ? plan.side : 'fh';
+    p.sw = { tr: this.time + 0.16, kind: req, shot: req, side, dpre: 0.16, done: false, whiff: true, t0: this.time };
+    p.lastSwingAt = this.time;
+    p.cooldown = 0;
+    this.emit({ type: 'swingstart', by: p.i, shot: req, side, air: true, lead: 0.16 / this.timeScale });
     this.emit({ type: 'whiff', by: p.i, reason });
   }
 
@@ -448,6 +455,8 @@ export class ArcadeSim2 {
     this.sv = { stage: 'wait' };
     for (const p of this.P) { if (p.walkTo) { p.pos.x = p.walkTo.x; p.pos.z = p.walkTo.z; p.vel.x = p.vel.z = 0; p.walkTo = null; } }
     this.emit({ type: 'phase', phase: 'serving' });
+    if (this._tossQueued !== undefined && this.time - this._tossQueued < 1.6) this.serveToss(this.match.server);
+    this._tossQueued = undefined;
   }
 
   _serveGeom(srv) {
@@ -617,6 +626,7 @@ export class ArcadeSim2 {
         sv.stage = 'flight';
         this.ballAttach = null;
         b.vel.x = b.vel.z = 0; b.vel.y = sv.vy0;
+        if (sv.pending) { const q = sv.pending; sv.pending = null; this._lagUsed = q.lag; this._serveHit(srv, q.o, q.ts, q.src); }     // the hit swing arrived during the toss: it hits at the release
       }
       return;
     }
@@ -625,7 +635,7 @@ export class ArcadeSim2 {
       b.pos.x = sv.x0 + sv.vx * tau; b.pos.z = sv.z0 + sv.vz * tau;
       b.pos.y = this.K.SERVE.releaseY + sv.vy0 * tau - 0.5 * G * tau * tau;
       b.vel.y = sv.vy0 - G * tau; b.vel.x = sv.vx; b.vel.z = sv.vz;
-      if (this.time > sv.tIdeal + this.K.SERVE.catchAfter) {
+      if (this.time > sv.tApex + this.K.SERVE.catchAfter || (this.time > sv.tApex && b.pos.y < this.K.SERVE.catchY)) {
         // toss wasted: catch it, re-toss without penalty
         this.sv = { stage: 'wait' };
         srv.serveJump = null; srv.y = 0; srv.walkTo = this._servePositions().srv;
@@ -641,28 +651,35 @@ export class ArcadeSim2 {
     const m = this.match;
     if (p.i !== m.server) return false;
     const sv = this.sv;
-    if (sv.stage === 'wait') {
-      sv.stage = 'raise'; sv.t0 = this.time;
-      sv.tRel = this.time + this.K.SERVE.raise;
-      sv.vy0 = Math.sqrt(2 * G * (this.K.SERVE.apexY - this.K.SERVE.releaseY));
-      sv.tApex = sv.tRel + sv.vy0 / G;
-      const J = this.K.SERVE;
-      // ideal contact: slightly after the apex on the way down, at J.contactY (reachable with the jump)
-      sv.tIdeal = sv.tApex + Math.sqrt(2 * (J.apexY - J.contactY) / G);
-      sv.jumpT0 = sv.tIdeal - J.jumpLead;
-      sv.x0 = p.pos.x - p.handX * 0.22; sv.z0 = p.pos.z - p.facing * J.releaseFwd;
-      const dT = sv.tIdeal - sv.tRel;
-      const xc = p.pos.x + p.handX * J.contactLat;
-      const zc = p.pos.z - p.facing * (this._serveStep(J.jumpLead) + J.contactFwd);       // 0.35-0.55 m in front of the feet at contact
-      sv.vx = (xc - sv.x0) / dT; sv.vz = (zc - sv.z0) / dT;
-      p.serveJump = { t0: sv.jumpT0, z0: p.pos.z };
-      p.serveAnim = { t0: this.time, hit: null, contact: { lat: J.contactLat, fwd: J.contactFwd, h: J.contactY } };
-      this.emit({ type: 'toss', by: p.i });
-      return true;
-    }
-    if (sv.stage !== 'flight' && sv.stage !== 'raise') return false;
-    if (sv.stage === 'raise' || this.time < sv.tRel + 0.04) return false;
+    if (sv.stage === 'wait') return this.serveToss(p.i);
+    if (sv.stage === 'raise') { if (!sv.pending) sv.pending = { o, ts, src, lag: this._lagUsed }; return true; }      // buffered: hits at the release
+    if (sv.stage !== 'flight') return false;
     return this._serveHit(p, o, ts, src);
+  }
+
+  /** Toss the ball (phone lift / `btn toss` / any first swing). Returns true when a toss was started. */
+  serveToss(i = this.match.server) {
+    if (this.paused || this.phase !== 'serving' || i !== this.match.server) { if (this.phase === 'serve-prep' && i === this.match.server) this._tossQueued = this.time; return false; }
+    const p = this.P[i], sv = this.sv;
+    if (sv.stage !== 'wait') return false;
+    sv.stage = 'raise'; sv.t0 = this.time;
+    sv.tRel = this.time + this.K.SERVE.raise;
+    sv.vy0 = Math.sqrt(2 * G * (this.K.SERVE.apexY - this.K.SERVE.releaseY));
+    sv.tApex = sv.tRel + sv.vy0 / G;
+    const J = this.K.SERVE;
+    // ideal contact: slightly after the apex on the way down, at J.contactY (reachable with the jump)
+    sv.tIdeal = sv.tApex + Math.sqrt(2 * (J.apexY - J.contactY) / G);
+    sv.jumpT0 = sv.tIdeal - J.jumpLead;
+    sv.x0 = p.pos.x - p.handX * 0.22; sv.z0 = p.pos.z - p.facing * J.releaseFwd;
+    const dT = sv.tIdeal - sv.tRel;
+    const xc = p.pos.x + p.handX * J.contactLat;
+    const zc = p.pos.z - p.facing * (this._serveStep(J.jumpLead) + J.contactFwd);       // 0.35-0.55 m in front of the feet at contact
+    sv.vx = (xc - sv.x0) / dT; sv.vz = (zc - sv.z0) / dT;
+    sv.pending = null;
+    p.serveJump = { t0: sv.jumpT0, z0: p.pos.z };
+    p.serveAnim = { t0: this.time, hit: null, contact: { lat: J.contactLat, fwd: J.contactFwd, h: J.contactY } };
+    this.emit({ type: 'toss', by: p.i });
+    return true;
   }
 
   /** forward step (m, toward the net) of the server during the serve jump, tau seconds after take-off */
@@ -685,31 +702,22 @@ export class ArcadeSim2 {
     const pos = { x: sv.x0 + sv.vx * tau, y: this.K.SERVE.releaseY + sv.vy0 * tau - 0.5 * G * tau * tau, z: sv.z0 + sv.vz * tau };
     const now = this.time;
     p.serveAnim.hit = ts;
-    // air ball
-    if (Math.abs(t) > win.T_MISS) {
-      this.emit({ type: 'whiff', by: p.i, reason: 'serve' });
-      this.phase = 'rally';
-      this.rl = { live: false, hitter: p.i, serve: true, shots: 0, lastHitTime: now, cord: false, valid: false, firstBounce: false, crossed: false, boxSign: g.boxSign };
-      this.ballAttach = null;
-      this.sv.stage = 'hit';
-      this.ballLive = true;
-      this.rl.live = true;
-      this._serveFault('air');
-      return true;
-    }
+    this.emit({ type: 'swingstart', by: p.i, shot: 'serve', side: 'fh', air: false, lead: 0 });
     const at = Math.abs(t);
     const label = at <= win.T_PERFECT ? 'perfect' : at > this.K.T_FULL ? 'wide' : t < 0 ? 'early' : 'late';
-    const fT = at <= win.T_PERFECT ? 1 : Math.max(0.3, 1 - 0.62 * Math.pow((at - win.T_PERFECT) / (this.K.T_MISS - win.T_PERFECT), 1.1));
+    const fT = at <= win.T_PERFECT ? 1 : Math.max(0.3, 1 - 0.62 * Math.pow(Math.min(1.3, (at - win.T_PERFECT) / (this.K.SERVE.tSlow - win.T_PERFECT)), 1.1));
     const stamF = 0.92 + 0.08 * p.stamina;
-    const dirT = clamp(t / this.K.T_FULL, -1.7, 1.7);
-    const aim = dirT * p.handX;
+    const dirT = clamp(t / this.K.T_FULL, -1, 1);
+    const mis = clamp((at - this.K.T_FULL) / Math.max(0.05, this.K.SERVE.tSlow - this.K.T_FULL), 0, 1);     // badly mistimed: less placed, aimed more safely into the box
+    const aim = dirT * p.handX * (1 - 0.45 * mis);
     const aimC = clamp(aim, -1, 1);
-    let tx = g.cx + aimC * g.half;
+    let tx = g.cx + aimC * g.half * 0.86 * (1 - 0.3 * mis);
     if (Math.abs(aim) > 1) tx = g.cx + sgn(aim) * (g.half + (Math.abs(aim) - 1) * 3);
     const fHs = 1 - 0.55 * clamp((Math.abs(pos.y - this.K.SERVE.contactY) - 0.25) / 0.6, 0, 1);   // contact more than 0.25 m off the ideal height: weak serve
     const power1 = first ? power : Math.min(power, 0.62);
+    const mis0 = clamp(at / this.K.SERVE.tSlow, 0, 1);                                               // mistimed: aim deeper inside the box
     const dm = first ? lerp(1.35, 0.55, power) : lerp(1.7, 1.15, power);
-    const tz = g.side * (COURT.serviceLineDist - dm);
+    const tz = g.side * (COURT.serviceLineDist - dm - 0.65 * (1 - fT * fHs) * mis0);
     // serve types: flat (default first serve), slice (bends toward the wide side), kick (topspin + sidespin: high, jumps wide; default second serve)
     const stype = o.shot === 'slice' ? 'slice' : (o.shot === 'topspin' || o.shot === 'kick') ? 'kick' : o.shot === 'flat' ? 'flat' : (first ? 'flat' : 'kick');
     const sv0 = stype === 'flat' ? (first ? lerp(104, 160, power) : lerp(90, 124, power1))
@@ -719,8 +727,8 @@ export class ArcadeSim2 {
     const sideSv = (stype === 'slice' ? 1700 : stype === 'kick' ? 1250 : 0) * this.K.sideScale * (0.75 + 0.25 * power) * Math.PI / 30 * (-g.boxSign * p.facing);   // bends toward the wide side
     const q = clamp(fT * stamF * fHs, 0, 1);
     const risk = first ? (0.7 + 0.6 * power) : 0.55;
-    const sd = (0.2 + 1.7 * Math.pow(1 - q, 1.3)) * risk;
-    const sl = (0.12 + 1.3 * Math.pow(1 - q, 1.3)) * risk;
+    const sd = (0.2 + 1.1 * Math.pow(1 - q, 1.3)) * risk;
+    const sl = (0.12 + 0.9 * Math.pow(1 - q, 1.3)) * risk;
     const sol = solveLaunch({ pos, target: { x: tx, z: tz }, speed, top, side: sideSv, surface: this.surface, clear: first ? 0.14 : 0.32, tune: this.ft });
     const sc = scatterLaunch(sol, sd, sl, this.rng);
     // apply
@@ -1325,7 +1333,7 @@ export class ArcadeSim2 {
           if (time < sw.tr) {
             const u = clamp((time - (sw.tr - sw.dpre)) / sw.dpre, 0, 1);
             const p0 = 0.5 - 0.42 * clamp(sw.dpre / 0.3, 0.25, 1);
-            phase = p0 + (0.5 - p0) * u;
+            phase = p0 + (0.5 - p0) * (sw.dpre > 0.3 ? Math.pow(u, 1.5) : u);   // long lead: wind up, then accelerate into the ball
           } else phase = 0.5 + 0.5 * clamp((time - sw.tr) / FOLLOW, 0, 1);
         }
       } else { sw.done = true; p.sw = null; }
@@ -1386,7 +1394,7 @@ export class ArcadeSim2 {
     H_.side = hp.plan ? hp.plan.side : (hp.anim.side || 'fh');
     H_.sideLocked = hp.plan ? !!hp.plan.sideLocked : false;
     if (this.phase === 'serving' && m.server === hi) {
-      if (this.sv.stage === 'wait') { H_.canServe = true; H_.text = '挥拍抛球'; }
+      if (this.sv.stage === 'wait') { H_.canServe = true; H_.text = '抬手抛球'; }
       else if (this.sv.stage === 'raise') { H_.tossUp = true; H_.canServe = true; H_.contactIn = Math.max(0, (this.sv.tIdeal - this._lagSim(hp) - this.time) / this.timeScale); H_.text = '球到最高点时挥拍'; }
       else if (this.sv.stage === 'flight') { H_.tossUp = true; H_.canServe = true; H_.contactIn = Math.max(0, (this.sv.tIdeal - this._lagSim(hp) - this.time) / this.timeScale); H_.text = '球到最高点时挥拍'; }
     } else if (this.phase === 'serve-prep' && m.server === hi) { H_.text = '准备发球'; }
