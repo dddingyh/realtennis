@@ -87,6 +87,18 @@ for t in tests/arcade_core.mjs tests/arcade_match.mjs tests/arcade_compete.mjs t
 for t in tests/engine_physics.mjs tests/engine_shot.mjs tests/engine_move.mjs tests/engine_core.mjs tests/engine_compete.mjs; do node "$t" || echo "FAIL $t"; done
 ```
 
+## 球拍姿态实验室（`cartoon/racket.html`）
+
+用来检查手机能不能实时反映挥拍：电脑打开这个页面，手机扫码连接后，屏幕上的 3D 球拍跟着手机转，球拍头拖出按速度着色的轨迹。
+右侧是实时角速度曲线（带识别阈值和每次识别到挥拍的位置）、延迟和帧率、每一拍的识别结果（球种、正反手、力度、置信度、识别延迟），
+以及“准确率测试”：按提示依次做上旋、平击、切削、挑高、正手、反手，最后得到一张识别对照表，可以一键复制 JSON 发回来调阈值。
+手机端在这个页面里会显示“姿态串流中”和“重置方向”按钮（手机没有指南针参考，朝向会慢慢漂，用这个按钮校正）。
+
+## 发球（卡通版，新）
+
+抬一下手机（或点手机屏幕上的大“抛球”区域）把球抛起，再挥一下击球；越接近最高点击球越快，早一点晚一点只是变慢。
+不挥的话球会被接住重新抛，不算失误。
+
 ## 已知限制
 
 - 挥拍识别的阈值是用合成传感器数据调的，换到真机上的准确率还没验证过，建议先做手柄里的“挥拍校准”。

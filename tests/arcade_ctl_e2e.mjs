@@ -152,7 +152,7 @@ try {
   check('score line: 你发球 + 30-15', (await ph.textContent('#srv')) === '你发球' && (await ph.textContent('#pt')) === '30-15');
   await ph.screenshot({ path: `${out}/12-serve-toss.png` });
   await host.evaluate(() => { window.__sim.state.hint = { i: 0, tossUp: true, canServe: true }; });
-  check('serve prompt: 最高点 when tossUp=true', await pollPage(ph, () => document.getElementById('serve-prompt').textContent.includes('最高点')));
+  check('serve prompt: 最高点 when tossUp=true', await pollPage(ph, () => document.getElementById('serve-prompt').textContent.includes('越接近最高点')));
   await ph.screenshot({ path: `${out}/13-serve-hit.png` });
   await host.evaluate(() => { const s = window.__sim.state; s.match = { phase: 'rally', pointText: '40-15', server: 1 }; s.hint = { i: 0, tossUp: false, canServe: false }; });
   check('serve prompt hidden in rally; 对手发球', await pollPage(ph, () => document.getElementById('serve-prompt').hidden && document.getElementById('srv').textContent === '对手发球'));
@@ -276,7 +276,7 @@ try {
       await p3.screenshot({ path: `${out}/r01-real-serve-prompt.png` });
       await h3.evaluate(() => { window.__simCalls.length = 0; });
       await p3.evaluate(() => window.__ctl.swing({ shot: 'flat', sloppy: 0 }));
-      check('real sim: toss swing -> sim.swing -> tossUp -> prompt 最高点', await pollPage(p3, () => document.getElementById('serve-prompt').textContent.includes('最高点'), null, 8000), await p3.textContent('#serve-prompt'));
+      check('real sim: toss swing -> sim.swing -> tossUp -> prompt 最高点', await pollPage(p3, () => document.getElementById('serve-prompt').textContent.includes('越接近最高点'), null, 8000), await p3.textContent('#serve-prompt'));
       await p3.screenshot({ path: `${out}/r02-real-toss-up.png` });
       const c0 = await h3.evaluate(() => window.__simCalls.find((c) => c[0] === 'swing'));
       check('real sim: sim.swing received remote swing with ageMs', c0 && c0[2].source === 'remote' && c0[2].ageMs > 0, JSON.stringify(c0 && c0[2]));
