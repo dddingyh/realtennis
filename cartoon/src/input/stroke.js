@@ -104,3 +104,17 @@ export class StrokeModel {
 const KEY = 'realtennis.strokes';
 export function loadStrokes() { try { const s = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(s) ? s.filter((x) => x && Array.isArray(x.path) && x.path.length === GRID_N) : []; } catch (e) { return []; } }
 export function saveStrokes(samples) { try { if (samples && samples.length) localStorage.setItem(KEY, JSON.stringify(samples)); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ } }
+
+// ---------------------------------------------------------------- form: how complete was the swing? (take-back -> racket head drop -> through the ball)
+const ramp = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
+/** {score 0..1, tip}: tip names the part that was missing most (null when everything was there). */
+export function strokeForm(path, shot) {
+  if (!path) return { score: 0.6, tip: null };
+  const f = pathFeatures(path), back = ramp(f.back, 30, 85), parts = [[0.4, back, '拉拍再大一点']];
+  if (shot === 'slice') parts.push([0.35, ramp(f.fall, 8, 32), '拍子先举高，再往下切'], [0.25, ramp(-f.slope, 2, 14), '从上往下切得更明显']);
+  else if (shot === 'smash') parts.push([0.4, ramp(f.high, 30, 62), '先把拍子举过头顶'], [0.2, ramp(-f.slope, 10, 45), '往下扣']);
+  else if (shot === 'flat') { parts[0][0] = 0.5; parts.push([0.4, ramp(f.drop, 12, 34), '拍头先放低一点'], [0.1, ramp(Math.abs(f.slope), 45, 20), '平着往前打穿']); }
+  else parts.push([0.35, ramp(f.drop, 10, 45), '拍头先下沉'], [0.25, ramp(f.rise, 4, 24), '从下往上刷']);
+  const score = parts.reduce((a, p) => a + p[0] * p[1], 0), worst = parts.map((p) => [p[0] * (1 - p[1]), p[2]]).sort((a, b) => b[0] - a[0])[0];
+  return { score, tip: worst[0] > 0.12 ? worst[1] : null };
+}

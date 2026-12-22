@@ -69,6 +69,10 @@ for t in tests/arcade_core.mjs tests/arcade_match.mjs tests/arcade_compete.mjs t
 
 卡通版使用 three.js r170（MIT，已放在 `vendor/three/`），需要浏览器支持 WebGL。
 
+## 画面（`cartoon/src/view/toon/`）
+
+海边花园球场，3D 动画片风格，全部原创、程序生成。球带真实缝线和转动：橙色拖尾 = 上旋，蓝色 = 下旋 / 切削。动作预览：`cartoon/dev_hero.html?mode=sheet&stroke=fh_topspin&view=side`。说明见 `docs/TOON.md`。
+
 ## 物理实验室（引擎 v2，`cartoon/lab.html`）
 
 **手感练习**（顶栏第 4 个模式）：连上手机直接开始，不用校准。按提示打左 / 中 / 右 18 球，给出命中率和建议，可复制数据；每挥一拍画出拍头轨迹。可选：节奏校准、录入自己的动作（只在实验室生效）。正式游戏谁来都能直接玩。原理见 `docs/CONTROL.md`。

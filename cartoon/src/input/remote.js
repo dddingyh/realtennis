@@ -20,7 +20,7 @@
 //   -> event.dir (timing based: negative = early) mirrored by stroke side and handedness
 //   (a right-hander's forehand pulls LEFT when early; backhand and left-handers mirror it).
 import { AimTracker } from './aim.js';
-import { StrokeModel, loadStrokes } from './stroke.js';
+import { StrokeModel, loadStrokes, strokeForm } from './stroke.js';
 
 const SERVE_PHASES = new Set(['serve-prep', 'serving']);
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -28,12 +28,13 @@ const fin = Number.isFinite;
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export class RemoteAdapter {
-  constructor(sim, playerIndex = 0, host = null, { timingOffsetMs = 0, maxAgeMs = 250, log = false, aimMode = 'timing', tracker = null, personal = false } = {}) {
+  constructor(sim, playerIndex = 0, host = null, { timingOffsetMs = 0, maxAgeMs = 250, log = false, aimMode = 'timing', tracker = null, personal = false, style = 'casual' } = {}) {
     this.sim = sim; this.i = playerIndex; this.host = host;
     this.timingOffsetMs = timingOffsetMs; this.maxAgeMs = maxAgeMs; this.log = log;
     this.aimMode = aimMode;          // 'timing': early / late decides the direction; 'swing': the direction of the swing does (aim.js)
     this.tracker = tracker || new AimTracker();
     this.model = new StrokeModel(personal ? loadStrokes() : []);      // recorded strokes, lab only: in the game anybody may hold the phone, the general rules decide
+    this.style = style;              // 'casual': any swing plays the ball, good form is only praised; 'pro': the completeness of the swing decides pace, spin and control
     this.mute = false;               // true: swings are reported to onMotion but do not reach the game (stroke recording)
     this.onMotion = null;            // lab hook: (msg, dirX) for every swing / onset / rejected movement
     this.override = null;            // forced shot type (hold-to-force chips on the phone)
@@ -72,6 +73,8 @@ export class RemoteAdapter {
     const forced = !!this.override && this.override !== msg.shot;
     this.stats.swings++; this.stats.lastAgeMs = ageMs; this.stats.lastSwing = { ...msg, shot };
     if (this.log) console.log('[remote] swing', shot, msg.power, 'age', ageMs);
+    const form = msg.path ? strokeForm(msg.path, msg.overhead ? 'smash' : shot) : null;
+    msg = { ...msg, form: form ? form.score : null, tip: form ? form.tip : null };
     const dirX = this.tracker.aim(msg);
     if (this.onMotion) this.onMotion(msg, dirX);
     const sim = this.sim;
@@ -79,7 +82,7 @@ export class RemoteAdapter {
     sim.swing(this.i, {
       shot, power: fin(msg.power) ? clamp(msg.power, 0, 1) : 0.6, ageMs, source: 'remote',
       side: msg.side === 'fh' || msg.side === 'bh' ? msg.side : 'auto', conf: msg.conf,
-      lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps, supersede: msg.supersede === true, prep: msg.prep === true,
+      lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps, supersede: msg.supersede === true, prep: msg.prep === true, form: this.style === 'pro' && form && !msg.prep ? form.score : undefined,
       dirX: this.aimMode === 'swing' ? (dirX === null ? 0 : dirX) : undefined, meta: msg,
     });
   }
@@ -179,6 +182,7 @@ export class RemoteAdapter {
             t: 'fb', timing: e.timing || '', timingMs: fin(e.timingMs) ? Math.round(e.timingMs) : 0, shot: (e.save && e.req) || e.shot || '',
             quality: fin(e.quality) ? clamp(e.quality, 0, 1) : 0.5, dir: this._screenDir(e), side: e.side || '', serve: !!e.serve,
             mishit: e.save ? 'save' : typeof e.mishit === 'string' ? e.mishit : '', speedKmh: fin(e.speedKmh) ? Math.round(e.speedKmh) : undefined,
+            form: e.meta && fin(e.meta.form) ? Math.round(100 * e.meta.form) : undefined, tip: e.meta && e.meta.tip && this.style === 'pro' ? e.meta.tip : undefined,
           });
           if (e.timing === 'perfect') this._haptic([25, 35, 30]);                          // double buzz: perfect timing
           else if (e.mishit || e.timing === 'wide') this._haptic([14, 30, 14]);

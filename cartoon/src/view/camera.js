@@ -8,7 +8,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 export class CameraRig {
   constructor(camera) {
     this.cam = camera;
-    this.cfg = { z: 26.5, y: 7.8, fov: 32.5, lookZ: 2.4, lookY: 0.0 };
+    this.cfg = { z: 25.2, y: 6.7, fov: 32.5, lookZ: 1.2, lookY: 0.35 };
     this.s = { x: 0, y: this.cfg.y, z: this.cfg.z, fov: this.cfg.fov, lx: 0, ly: this.cfg.lookY, lz: this.cfg.lookZ, shake: 0, t: 0 };
     this.target = new THREE.Vector3();
     this.mode = 'menu';
@@ -22,7 +22,7 @@ export class CameraRig {
     let tx = 0, ty = c.y, tz = c.z, tf = c.fov, lx = 0, ly = c.lookY, lz = c.lookZ;
     if (this.mode === 'menu' || !state) {
       const t = s.t;
-      tx = Math.sin(t * 0.17) * 4.5; ty = 8.2 + Math.sin(t * 0.11) * 0.5; tz = 21.5; lx = tx * 0.3; lz = -2; ly = 1.2; tf = 46;
+      tx = Math.sin(t * 0.17) * 4.5; ty = 5.6 + Math.sin(t * 0.11) * 0.5; tz = 21.5; lx = tx * 0.3; lz = -4; ly = 1.9; tf = 44;
     } else {
       const me = state.players[humanIdx];
       const ball = state.ball;

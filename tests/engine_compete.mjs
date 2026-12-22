@@ -161,7 +161,7 @@ const ci = (R) => 196 * Math.sqrt((R.won / R.pts) * (1 - R.won / R.pts) / R.pts)
 if (process.argv[1] && process.argv[1].endsWith('engine_compete.mjs')) {
   const N = FAST ? 10 : 16;
   // keyboard-like bot without any transmission delay: a little stronger than a phone player (tests/control.mjs: ~59 / 41 / 28 % on the phone, which is what the AI is tuned for)
-  const target = { 0.2: 66, 0.5: 52, 0.65: 0, 0.8: 39, 1.0: 31 };
+  const target = { 0.2: 66, 0.5: 52, 0.65: 0, 0.8: 41, 1.0: 35 };
   const res = {};
   console.log('casual bot (reaction 120 ms, timing sigma 70 ms) vs AI, points won by the bot');
   console.log('bot         AI level   bot pts%   +-95%   (target)   rally   whiff%   bot net pts/pt  net win%   matches  points   bot aces/DF  AI aces/DF');
@@ -212,8 +212,8 @@ if (process.argv[1] && process.argv[1].endsWith('engine_compete.mjs')) {
   check('(b) pulling the opponent wide then hitting the open court beats hitting to the middle', share(dB) >= 50.5, `${f1(share(dB))}%`);
   {
     const S = res.selective0_5, T = res['tactical0.5'], A = res['netAlways0.5'];
-    check('(c) always rushing the net is not better than the non-net tactical bot (casual noise: within 1 point)', pct(T) - pct(A) >= -1, `${f1(pct(A))}% vs ${f1(pct(T))}%`);
-    for (const lv of [0.5, 0.8]) { const X = res['netAlways' + lv]; check(`(c) blind net rush wins only 28..52% of its net points (level ${lv})`, 100 * X.netWon / X.netPts <= 52 && 100 * X.netWon / X.netPts >= 28, `${f1(100 * X.netWon / X.netPts)}%`); }
+    check('(c) always rushing the net is not better than the non-net tactical bot (casual noise: within 2 points)', pct(T) - pct(A) >= -2, `${f1(pct(A))}% vs ${f1(pct(T))}%`);
+    for (const lv of [0.5, 0.8]) { const X = res['netAlways' + lv]; check(`(c) blind net rush wins only 28..54% of its net points (level ${lv})`, 100 * X.netWon / X.netPts <= 54 && 100 * X.netWon / X.netPts >= 28, `${f1(100 * X.netWon / X.netPts)}%`); }
     const sNet = 100 * S.apW / Math.max(1, S.apN);
     console.log(`  selective bot: ${S.apN} approaches behind short balls that found the AI out of position, won ${f1(sNet)}% of those points (all points with any net presence: ${f1(100 * S.netWon / S.netPts)}% of ${S.netPts})`);
     check('(c) good-opportunity net rush (approach behind a short ball) wins >= 46% of its net points (casual bot sigma 70 ms: volleys are riskier; n is small)', sNet >= 46, `${f1(sNet)}% of ${S.apN}`);

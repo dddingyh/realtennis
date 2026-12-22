@@ -1,9 +1,9 @@
 // Stage: owns the three.js renderer, scene graph, lights, venue, characters, ball view, particles and camera rig.
 import * as THREE from 'three';
-import { gfxState, toonMat, canvasTex } from './gfx.js';
-import { Venue, SUN } from './venue.js';
-import { SURF_LOOK } from './court_tex.js';
-import { BallView, Particles } from './ball.js';
+import { gfxState, canvasTex } from './gfx.js';
+import { Garden, SUN, THEMES } from './toon/garden.js';
+import { Ball3D } from './toon/ball3d.js';
+import { Particles } from './ball.js';
 import { CameraRig } from './camera.js';
 import { createPlaceholderCharacter, PLACEHOLDER_LOOKS } from './placeholder_char.js';
 
@@ -22,16 +22,16 @@ export class Stage {
     this.camera = new THREE.PerspectiveCamera(47, 16 / 9, 0.3, 900);
     this.rig = new CameraRig(this.camera);
 
-    this.hemi = new THREE.HemisphereLight(0xdcecff, 0x9a9680, 1.95); this.scene.add(this.hemi);
-    const sun = this.sun = new THREE.DirectionalLight(0xfff0d6, 2.75);
+    this.hemi = new THREE.HemisphereLight(0xe6f3ff, 0xc9c2a4, 1.95); this.scene.add(this.hemi);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff0d2, 2.25);
     sun.position.copy(SUN).multiplyScalar(70); sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera; sc.left = -27; sc.right = 27; sc.top = 27; sc.bottom = -27; sc.near = 15; sc.far = 190;
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 4.5; sun.shadow.blurSamples = 16; sun.shadow.intensity = 0.5;
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 4.5; sun.shadow.blurSamples = 16; sun.shadow.intensity = 0.42;
     this.scene.add(sun, sun.target);
 
-    this.ball = new BallView(); this.scene.add(this.ball.group);
+    this.ball = new Ball3D(); this.scene.add(this.ball.group);
     this.fx = new Particles(); this.scene.add(this.fx.points);
     this.venue = null; this.chars = [null, null]; this.charGroup = new THREE.Group(); this.scene.add(this.charGroup);
     // player contact shadows
@@ -54,11 +54,11 @@ export class Stage {
     if (this.surface === surface && this.venue) return;
     if (this.venue) { this.scene.remove(this.venue.group); this.venue.dispose(); }
     this.surface = surface;
-    this.venue = new Venue(surface);
+    this.venue = new Garden(surface);
     this.scene.add(this.venue.group);
-    const L = SURF_LOOK[surface];
+    const L = THEMES[surface] || THEMES.hard;
     this.dustColor = hex3(L.dust);
-    this.hemi.groundColor.set(surface === 'clay' ? '#a8745a' : surface === 'grass' ? '#7f9a63' : '#8d94a0');
+    this.hemi.groundColor.set(surface === 'clay' ? '#d9a284' : surface === 'grass' ? '#b4cf98' : '#b4c9cf');
   }
 
   /** factory(look, opts) -> character; falls back to the placeholder if it throws. */
@@ -132,7 +132,8 @@ export class Stage {
         this.blobs[i].position.x = p.pos.x; this.blobs[i].position.z = p.pos.z;
         const j = Math.max(0, p.y || 0); this.blobs[i].scale.setScalar(1 - Math.min(0.5, j * 0.3));
       }
-      this.ball.update(dt, st, this.camera, this.surface || 'hard');
+      const at = st.ball && st.ball.attach, hc = at ? this.chars[at.player] : null;
+      this.ball.update(dt, st, this.camera, this.surface || 'hard', hc && hc.anchor ? hc.anchor('toss', this._v2 || (this._v2 = new THREE.Vector3())) : null);
     }
     this.fx.update(dt);
     this.rig.mode = state ? 'play' : 'menu';

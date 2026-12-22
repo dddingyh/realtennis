@@ -72,7 +72,7 @@ export class Particles {
       this.emit(p.x, p.y, p.z, Math.cos(a) * s * 0.7 + vel.x / L * s * 0.5, e * s * 0.7 + 1, Math.sin(a) * s * 0.7 + vel.z / L * s * 0.5, 0.07 + Math.random() * 0.06 + quality * 0.03, 0.3 + Math.random() * 0.25,
         1, 0.95 - Math.random() * 0.25, 0.5 + quality * 0.3, 1, 5, 2.2);
     }
-    this.emit(p.x, p.y, p.z, 0, 0.2, 0, 0.5 + power * 0.6, 0.22, 1, 1, 0.9, 0.85, 0, 4, 2.4);
+    this.emit(p.x, p.y, p.z, 0, 0.2, 0, 0.26 + power * 0.22, 0.12, 1, 1, 0.92, 0.7, 0, 4, 1.1);
   }
   dust(x, z, color, amount, speed) {
     for (let i = 0; i < amount; i++) {
@@ -186,7 +186,7 @@ export class BallView {
     const h = Math.max(0, p.y);
     const sr = (0.075 + 0.0046 * dist) * (1 + h * 0.05);
     this.shadow.position.set(p.x, 0.012, p.z); this.shadow.scale.set(sr * 2.4, 1, sr * 2.4);
-    this.shadow.material.opacity = Math.max(0.45, 1 - h * 0.08);
+    this.shadow.material.opacity = Math.max(0.26, 0.5 - h * 0.04);
     this._updateTrail(dt, p, camera, r, speed);
     this._updateRings(dt, state, camera, dist, p);
     this._updateLanding(dt, state, ball, surface);

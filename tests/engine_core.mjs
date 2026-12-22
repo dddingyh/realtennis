@@ -361,6 +361,7 @@ console.log('phone latency model');
     const arrive = grid(tz + lag / 1000 * TS);
     stepTo(sim, arrive);
     sim.swing(srv, { source: 'remote', ageMs: lag, power: 0.9 });
+    for (let k = 0; k < 60 && !sim.lastShot; k++) stepOnce(sim);          // (a phone hit is resolved by the next step of the serve)
     check('serve: apex ring closes one lag early and an on-time phone serve is judged perfect', gap !== null && Math.abs(gap - lag) < 12 && sim.lastShot && Math.abs(sim.lastShot.timingMs) < 20, `${gap && gap.toFixed(0)} ms early, t = ${sim.lastShot && sim.lastShot.timingMs} ms`);
   }
   // cap on how far behind the body a ball can still be struck
@@ -401,7 +402,7 @@ console.log('serve');
     if (at) { maxDist = Math.max(maxDist, Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z)); if (b.pos.y < 0.8 || b.pos.y > 2.2) attachedOK = false; }
     else { released = true; maxY = Math.max(maxY, b.pos.y); if (sim.sv.stage === 'flight' && sim.time > sim.sv.tApex) break; }
   }
-  check('the ball stays near the tossing hand while attached, then is released and rises to the apex', attachedOK && released && maxDist < 1.0 && Math.abs(maxY - 3.05) < 0.1, `apex ${f2(maxY)} m, max hand offset ${f2(maxDist)} m`);
+  check('the ball stays near the tossing hand while attached, then is released and rises to the apex', attachedOK && released && maxDist < 1.0 && Math.abs(maxY - 3.75) < 0.1, `apex ${f2(maxY)} m, max hand offset ${f2(maxDist)} m`);
   const toss = sim.log.find((e) => e.type === 'toss');
   check('toss event emitted; hint reports tossUp', !!toss);
 

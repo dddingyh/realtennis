@@ -17,8 +17,8 @@ export const FORMATS = [
   { id: 'bo3', name: '三盘两胜短盘', desc: '每盘先赢4局，无占先', format: { sets: 3, gamesPerSet: 4, tiebreak: true, shortGames: true } },
 ];
 export const DEFAULTS = {
-  style: 'baseliner', level: 0.5, surface: 'hard', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', hand: 'R', offset: 0,
-  look0: 0, look1: 1, charstyle: 'chibi', sound: true, timing: false, landing: true, speech: false,
+  style: 'baseliner', level: 0.5, surface: 'hard', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', swingStyle: 'casual', hand: 'R', offset: 0,
+  look0: 0, look1: 1, sound: true, timing: false, landing: true, speech: false,
 };
 const KEY = 'cartoon-tennis-settings-v1';
 
@@ -34,6 +34,7 @@ export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 function lookChip(look, active) {
+    if (look.portrait) { const c = el('button', 'look-chip pic' + (active ? ' on' : ''), `<img alt="${look.name || ''}" src="${look.portrait}">`); c.type = 'button'; c.title = look.name || ''; return c; }
   const b = el('button', 'look-chip' + (active ? ' on' : ''));
   b.type = 'button';
   const c = (k, d) => (look && look[k]) || d;
@@ -114,18 +115,15 @@ export function createMenu(root, opts) {
   sCtl.appendChild(phone);
   const aimBox = el('div', 'hidden'); aimBox.style.marginTop = '8px'; sCtl.appendChild(aimBox);
   seg(aimBox, [{ id: 'swing', name: '往哪挥打哪' }, { id: 'timing', name: '早挥晚挥定左右' }], 'aimMode');
+  const stBox = el('div'); stBox.style.marginTop = '8px'; aimBox.appendChild(stBox);
+  seg(stBox, [{ id: 'casual', name: '娱乐打法：随手一挥就行' }, { id: 'pro', name: '专业打法：完整挥拍更有力' }], 'swingStyle');
   refs.phone = phone;
   const row2 = el('div', 'two'); Rr.appendChild(row2);
   const sHand = section(row2, '惯用手'); seg(sHand, [{ id: 'R', name: '右手' }, { id: 'L', name: '左手' }], 'hand');
   const sOff = section(row2, '时序偏移', 'hvOff'); slider(sOff, 'offset', -150, 150, 5, (v) => `${v > 0 ? '+' : ''}${v} ms`);
   sOff.title = '手机延迟补偿：打球总偏晚就往负方向调';
-  const sCS = section(Rr, '人物风格');
-  const csw = seg(sCS, [{ id: 'chibi', name: 'Q 版' }, { id: 'anime', name: '少年漫画' }], 'charstyle');
-  const applyCS = () => looks.forEach((l) => { l.style = S.charstyle === 'anime' ? 'anime' : 'chibi'; });
-  applyCS();
-  csw.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { applyCS(); opts.onChange(S, 'look0'); }));
   const lookRow = (title, key) => {
-    const s = section(Rr, title); const w = el('div', 'looks'); s.appendChild(w);
+    const s = section(L, title); const w = el('div', 'looks'); s.appendChild(w);
     const build = () => { w.innerHTML = ''; looks.forEach((lk, i) => { const c = lookChip(lk, S[key] === i); c.addEventListener('click', () => { S[key] = i; opts.onChange(S, key); build(); }); w.appendChild(c); }); };
     build(); return s;
   };

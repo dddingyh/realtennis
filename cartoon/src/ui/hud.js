@@ -36,6 +36,7 @@ export function createHud(root) {
   </div>
   <div id="stance" class="panel"><div class="zone"><span class="ico">🎾</span><b id="zoneName">底线</b></div><div class="keys" id="stanceKeys"></div></div>
   <div id="hintText"></div>
+  <div id="serveGuide" class="hidden"><span class="sg s1"><b>1</b>抛球</span><i></i><span class="sg s2"><b>2</b>击球</span></div>
   <div id="tmeter" class="panel">
     <div class="tm-lab"><b class="e">早</b><b class="g">准</b><b class="l">晚</b></div>
     <div class="tm-bar"><div class="tm-good"></div><div class="tm-tick t1"></div><div class="tm-tick t2"></div><div class="tm-mk"></div></div>
@@ -48,7 +49,7 @@ export function createHud(root) {
     bug: $('#bug', root), rows: [0, 1].map((i) => $(`.brow[data-i="${i}"]`, root)),
     serveSpeed: $('#serveSpeed', root), ptNote: $('#ptNote', root),
     phoneChip: $('#phoneChip', root), btnPause: $('#btnPause', root), btnSound: $('#btnSound', root),
-    zoneName: $('#zoneName', root), stanceKeys: $('#stanceKeys', root), hintText: $('#hintText', root),
+    zoneName: $('#zoneName', root), stanceKeys: $('#stanceKeys', root), hintText: $('#hintText', root), sg: $('#serveGuide', root),
     tm: $('#tmeter', root), tmMk: $('.tm-mk', root), tmArr: $('.tm-res .arr', root), tmInfo: $('.tm-res .info', root), rally: $('#rallyChip', root), power: $('#powerBar', root), keyhelp: $('#keyhelp', root),
   };
   const cache = { names: '', sets: '', games: '', pts: '', server: -1, stam: [-1, -1], zone: '', hint: '', rally: -1 };
@@ -115,7 +116,9 @@ export function createHud(root) {
       }
       const z = state.players[hi].zone;
       if (z !== cache.zone) { cache.zone = z; R.zoneName.textContent = ZONE_TEXT[z] || z; R.zoneName.parentElement.className = 'zone z-' + z; }
-      const ht = (state.hint && state.hint.i === hi && state.hint.text) || '';
+      const hh = state.hint || {}, sg = m.phase === 'serving' && m.server === hi ? (hh.tossUp ? (hh.contactIn != null && hh.contactIn < 0.22 ? 'hit now' : 'hit') : 'toss') : '';
+      if (sg !== cache.sg) { cache.sg = sg; R.sg.className = sg || 'hidden'; }
+      const ht = !sg && (state.hint && state.hint.i === hi && state.hint.text) || '';
       if (ht !== cache.hint) { cache.hint = ht; R.hintText.textContent = ht; R.hintText.classList.toggle('on', !!ht); }
       const sh = state.rally ? state.rally.shots : 0;
       if (sh !== cache.rally) { cache.rally = sh; R.rally.textContent = sh >= 4 ? `回合 ${sh} 拍` : ''; R.rally.classList.toggle('hidden', sh < 4); }
@@ -136,7 +139,7 @@ export function createHud(root) {
       else if (e.dir != null) { arrow = e.dir < -0.25 ? '⬅' : e.dir > 0.25 ? '➡' : '⬆'; }
       R.tmArr.textContent = arrow;
       R.tmArr.className = 'arr ' + (arrow === '⬅' ? 'L' : arrow === '➡' ? 'R' : 'C');
-      R.tmInfo.textContent = `${SHOT_NAMES[e.shot] || e.shot || ''} · ${Math.round(e.speedKmh || 0)} km/h · ${txt}`;
+      R.tmInfo.textContent = `${SHOT_NAMES[e.shot] || e.shot || ''} · ${Math.round(e.speedKmh || 0)} km/h · ${Math.abs(e.topRpm || 0) > 400 ? `${e.topRpm > 0 ? '上旋' : '下旋'} ${Math.round(Math.abs(e.topRpm) / 100) * 100} 转` : txt}`;
       R.tm.classList.add('on'); tmTimer = 3.2; void tmLast;
     },
 

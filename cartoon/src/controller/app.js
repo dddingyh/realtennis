@@ -146,10 +146,10 @@ function applyState(m) {
   const serving = m.youServe && m.phase === 'serving' && !m.paused;          // the sim accepts the toss / serve swings only in 'serving'
   const prep = m.youServe && m.phase === 'serve-prep' && !m.paused;
   sp.hidden = !(serving || prep); $('s-play').classList.toggle('serving', serving || prep);
-  if (prep) { sp.className = 'serve-prompt wait'; sp.innerHTML = '准备发球…<small>马上就轮到你抛球</small>'; }
+  if (prep) { sp.className = 'serve-prompt wait'; sp.innerHTML = '准备发球…<small>两下：先抛球，再击球</small>'; }
   else if (serving) {
     sp.className = 'serve-prompt' + (m.tossUp ? ' hit-now' : ' up');
-    sp.innerHTML = m.tossUp ? '球到最高点时挥拍！<small>越接近最高点，发球越快越准</small>' : '抬手抛球<small>把手机向上一抬（或点这里）→ 球到最高点时挥拍</small>';
+    sp.innerHTML = m.tossUp ? '② 击球！<small>球落到头顶时，像扣杀一样挥下去</small>' : '① 抛球<small>手机向上一抬（或点这里），抛完再准备击球</small>';
   }
   syncArm();
   if (m.paused !== S.paused) { S.paused = m.paused; renderPause(); }
@@ -173,6 +173,7 @@ function showFeedback(m) {
   else if (m.timing === 'early' || (m.timing === 'wide' && m.timingMs < 0)) line = `早了 ${ms} ms`;
   else if (m.timing === 'late' || m.timing === 'wide') line = `晚了 ${ms} ms`;
   if (m.mishit && m.timing !== 'whiff') line += m.mishit === 'save' ? '　勉强救回' : '　没打正';
+  if (Number.isFinite(m.form) && m.timing !== 'whiff' && !m.serve) line = (m.tip ? `动作 ${Math.round(m.form)} 分：${m.tip}` : m.form >= 80 ? `动作 ${Math.round(m.form)} 分，漂亮！` : line);
   const sh = $('fb-shot'); sh.textContent = m.timing === 'whiff' ? '—' : (m.serve ? '发球' : SHOT_CN[m.shot] || m.shot || '—');
   // direction arrow: -1 = ball goes to the player's left, +1 = right
   const dir = m.timing === 'whiff' ? 0 : m.dir;

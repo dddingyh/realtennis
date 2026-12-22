@@ -5,8 +5,8 @@ import { applyRhythm, keepRhythm } from './input/rhythm.js';
 import { Stage } from './view/scene.js';
 import { PLACEHOLDER_LOOKS, createPlaceholderCharacter } from './view/placeholder_char.js';
 import { createMenu, loadSettings, saveSettings, FORMATS, STYLES } from './ui/menu.js';
-import { createHud, renderEnd, pointLabel } from './ui/hud.js';
-import { TOURNEY } from './view/court_tex.js';
+import { createHud, renderEnd, pointLabel, SHOT_NAMES } from './ui/hud.js';
+import { THEMES } from './view/toon/garden.js';
 import { StubSim } from './ui/dev_stub_sim.js';
 
 const Q = new URLSearchParams(location.search);
@@ -27,7 +27,7 @@ const mods = { ArcadeSim: null, attachKeyboard: null, KEYBOARD_HELP: null, Remot
 async function loadMods() {
   const tryImport = async (p) => { try { return await import(p); } catch (e) { console.warn('optional module unavailable:', p, e && e.message); return null; } };
   const [simM, kbM, remM, chM] = await Promise.all([
-    Q.get('stub') === '1' ? null : tryImport(Q.get('engine') === 'v1' ? './sim/arcade.js' : './engine/sim.js'), tryImport('./input/keyboard.js'), tryImport('./input/remote.js'), tryImport('./view/character/index.js'),
+    Q.get('stub') === '1' ? null : tryImport(Q.get('engine') === 'v1' ? './sim/arcade.js' : './engine/sim.js'), tryImport('./input/keyboard.js'), tryImport('./input/remote.js'), tryImport('./view/toon/hero.js'),
   ]);
   mods.ArcadeSim = simM && simM.ArcadeSim; mods.attachKeyboard = kbM && kbM.attachKeyboard; mods.KEYBOARD_HELP = kbM && kbM.KEYBOARD_HELP;
   mods.RemoteAdapter = remM && (remM.RemoteAdapter || remM.RemoteInput); mods.createCharacter = chM && chM.createCharacter; mods.DEFAULT_LOOKS = chM && chM.DEFAULT_LOOKS;
@@ -35,7 +35,7 @@ async function loadMods() {
 
 // ------------------------------------------------------------------ state
 const S = loadSettings();
-for (const [k, t] of [['surface', 's'], ['style', 's'], ['control', 's'], ['aimMode', 's'], ['hand', 's'], ['format', 's'], ['level', 'n'], ['speed', 'n'], ['offset', 'n']]) {
+for (const [k, t] of [['surface', 's'], ['style', 's'], ['control', 's'], ['aimMode', 's'], ['swingStyle', 's'], ['hand', 's'], ['format', 's'], ['level', 'n'], ['speed', 'n'], ['offset', 'n']]) {
   const v = Q.get(k); if (v != null && v !== '') S[k] = t === 'n' ? Number(v) : v;
 }
 if (S.level > 1) S.level = Math.min(1, S.level / 10);
@@ -110,7 +110,7 @@ async function startMatch(settings) {
   if (settings.control === 'phone') {
     applyRhythm(sim, humanIdx);
     await ensureHost();
-    if (mods.RemoteAdapter && host) { try { remote = new mods.RemoteAdapter(sim, humanIdx, host, { timingOffsetMs: settings.offset, aimMode: settings.aimMode === 'timing' ? 'timing' : 'swing' }); } catch (e) { console.warn('RemoteAdapter failed', e); } }
+    if (mods.RemoteAdapter && host) { try { remote = new mods.RemoteAdapter(sim, humanIdx, host, { timingOffsetMs: settings.offset, aimMode: settings.aimMode === 'timing' ? 'timing' : 'swing', style: settings.swingStyle === 'pro' ? 'pro' : 'casual' }); } catch (e) { console.warn('RemoteAdapter failed', e); } }
   }
   hud.showKeyHelp(settings.control === 'keyboard');
   clearTimeout(startMatch.kt); startMatch.kt = setTimeout(() => hud.showKeyHelp(false), 12000);
@@ -134,7 +134,7 @@ function toMenu() {
 function refreshBoards() {
   if (!sim || !stage.venue) return;
   const m = sim.state.match;
-  const msg = m.winner != null ? `${names[m.winner]} 获胜` : (m.isTiebreak ? '抢七' : (lastServeKmh ? `上一发 ${Math.round(lastServeKmh)} km/h` : TOURNEY[S.surface === matchSettings?.surface ? S.surface : matchSettings.surface].sub));
+  const msg = m.winner != null ? `${names[m.winner]} 获胜` : (m.isTiebreak ? '抢七' : (lastServeKmh ? `上一发 ${Math.round(lastServeKmh)} km/h` : THEMES[S.surface === matchSettings?.surface ? S.surface : matchSettings.surface].name));
   stage.venue.setBoard({ names, sets: m.sets.map((s) => s.slice()), games: m.games.slice(), points: [pointLabel(m, 0), pointLabel(m, 1)], server: m.server, msg });
   const g = m.sets.map((s) => `${s[0]}-${s[1]}`).concat([`${m.games[0]}-${m.games[1]}`]).join('  ');
   stage.venue.setLed(`${names[0]} ${g} ${names[1]}  ·  ${pointLabel(m, 0)}:${pointLabel(m, 1)}${lastServeKmh ? `  ·  发球 ${Math.round(lastServeKmh)} km/h` : ''}`);
@@ -170,7 +170,10 @@ function dispatch(events, state) {
         if (state.players[e.by] && state.players[e.by].isHuman) {
           const ms = Math.round(e.timingMs || 0), sgn = ms > 0 ? '+' : ms < 0 ? '−' : '';
           const sub = `${sgn}${Math.abs(ms)}ms`;
-          if (e.timing === 'perfect') popAtPlayer(e.by, '准！', 'perfect', sub);
+          const form = e.meta && Number.isFinite(e.meta.form) ? Math.round(100 * e.meta.form) : null;
+          if (e.shot === 'smash') popAtPlayer(e.by, '高压！', 'perfect', `${Math.round(e.speedKmh || 0)} km/h`);
+          else if (remote && remote.aimMode === 'swing' && !e.serve) popAtPlayer(e.by, e.save ? '救回来了' : remote.style === 'pro' && form !== null ? `动作 ${form}` : e.quality > 0.8 ? '漂亮！' : SHOT_NAMES[e.req || e.shot] || '好', e.save ? 'late' : e.quality > 0.8 || form >= 80 ? 'perfect' : 'good', remote.style === 'pro' && e.meta && e.meta.tip ? e.meta.tip : `${Math.round(e.speedKmh || 0)} km/h`);
+          else if (e.timing === 'perfect') popAtPlayer(e.by, '准！', 'perfect', sub);
           else if (e.timing === 'early') popAtPlayer(e.by, '早', 'early', sub);
           else if (e.timing === 'late') popAtPlayer(e.by, '晚', 'late', sub);
           else popAtPlayer(e.by, ms < 0 ? '太早!' : '太晚!', 'wide', sub);
@@ -232,6 +235,7 @@ function showEnd() {
 }
 
 // ------------------------------------------------------------------ loop
+let slowT = 0;
 let last = performance.now(), fAvg = 16.7, fMax = 0, fCount = 0, perfOn = Q.get('perf') === '1';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 function frame(now) {
@@ -262,6 +266,8 @@ function frame(now) {
     stage.update(dt, null, 0);
   }
   stage.render();
+  // slow computer: give up resolution first, then the soft shadows, never the speed of the game
+  if (raw < 0.1 && document.visibilityState === 'visible') { slowT = fAvg > 24 ? slowT + raw : Math.max(0, slowT - raw); if (slowT > 2.5) { slowT = 0; const r = stage.renderer, pr = r.getPixelRatio(); if (pr > 0.8) { r.setPixelRatio(Math.max(0.75, pr * 0.75)); onResize(); } else if (r.shadowMap.enabled && stage.sun.castShadow) stage.sun.castShadow = false; } }
   if (perfOn && ++fCount % 20 === 0) { const i = stage.info(); dom.perf.textContent = `${fAvg.toFixed(1)}ms (max ${fMax.toFixed(0)})  calls ${i.calls}  tris ${(i.tris / 1000).toFixed(0)}k  geo ${i.geoms} tex ${i.tex}`; }
 }
 
@@ -272,6 +278,7 @@ async function init() {
   onResize(); window.addEventListener('resize', onResize);
   await loadMods();
   looks = (mods.DEFAULT_LOOKS && mods.DEFAULT_LOOKS.length ? mods.DEFAULT_LOOKS : PLACEHOLDER_LOOKS);
+  try { const { makePortraits } = await import('./view/toon/portraits.js'); makePortraits(looks).forEach((u, i) => { looks[i].portrait = u; }); } catch (e) { console.warn('portraits failed', e); }
   S.look0 = Math.min(S.look0, looks.length - 1); S.look1 = Math.min(S.look1, looks.length - 1);
   if (S.look0 === S.look1 && looks.length > 1) S.look1 = (S.look0 + 1) % looks.length;
   hud = createHud(dom.hud);
@@ -288,6 +295,7 @@ async function init() {
       else if (key === 'control') { menu.showPhone(S.control === 'phone'); if (S.control === 'phone') ensureHost(); else closeHost(); }
       else if (key === 'offset' && remote) remote.setTimingOffset(S.offset);
       else if (key === 'aimMode' && remote) remote.aimMode = S.aimMode;
+      else if (key === 'swingStyle' && remote) remote.style = S.swingStyle;
       else if (key === 'sound') { sfx.unlock(); sfx.setMuted(!S.sound); }
       else if (key === 'speech') sfx.speechOn = !!S.speech;
       else if (key === 'timing') stage.ball.showTiming = !!S.timing; else if (key === 'landing') stage.ball.showLanding = !!S.landing;

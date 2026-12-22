@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>人物动作预览</title>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script><style>html,body{margin:0;height:100%;overflow:hidden;background:#cfe6f2}canvas{display:block}</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Contact sheet of the 3D-cartoon players: ?mode=looks | sheet&stroke=fh_topspin&view=front|side|back
+import * as THREE from 'three';
+import { createCharacter, DEFAULT_LOOKS } from './src/view/toon/hero.js';
+const Q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const s = new THREE.Scene(); s.background = new THREE.Color('#cfe6f2'); s.add(new THREE.HemisphereLight('#eaf4ff', '#c9b8a0', 2.0)); const d = new THREE.DirectionalLight('#fff1d8', 2.6); d.position.set(4, 8, 6); d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6 }); d.shadow.radius = 5; s.add(d);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#9fcf9a' })); fl.receiveShadow = true; s.add(fl);
+const mode = Q.get('mode') || 'looks', view = Q.get('view') || 'front', st = Q.get('stroke') || 'fh_topspin', cam = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.1, 100);
+const ps = (o) => ({ hand: Q.get('hand') || 'R', pos: { x: 0, z: 0.001 }, vel: { x: 0, z: 0 }, y: 0, plan: null, anim: { name: 'ready', shot: null, side: null, phase: 0, gait: 0, strideLen: 0.6, face: { x: 0, z: -1 }, dir: { x: 0, z: -1 }, accel: 0, contact: null, prep: 0 }, ...o });
+const chars = [], N = mode === 'looks' ? 8 : 9, gap = mode === 'looks' ? 1.05 : 1.75, [sd, sh] = st.split('_');
+for (let i = 0; i < N; i++) { const c = createCharacter(DEFAULT_LOOKS[mode === 'looks' ? i : +(Q.get('look') || 0)]), g = new THREE.Group(); g.position.x = (i - (N - 1) / 2) * gap; g.add(c.object3d); g.rotation.y = mode === 'looks' ? Math.PI + (view === 'back' ? Math.PI : 0) : view === 'back' ? 0 : view === 'side' ? -Math.PI / 2 : Math.PI; s.add(g); chars.push(c);
+  if (mode === 'looks') { const p = ps(); for (let k = 0; k < 40; k++) c.update(p, 1 / 60, { ballPos: { x: 0, y: 1.5, z: -9 } }); continue; }
+  const end = [0, 0.16, 0.3, 0.42, 0.5, 0.6, 0.72, 0.84, 1][i], p = ps(), h = sh === 'smash' ? 2.6 : +(Q.get('h') || 0.95), ct = { lat: sh === 'smash' ? 0.15 : sd === 'bh' ? 0.8 : 0.92, fwd: 0.72, h }; for (let k = 0; k < 20; k++) c.update(p, 1 / 60, { ballPos: { x: 0, y: 1, z: -6 } });
+  if (st === 'serve') { for (let u = 0; u <= Math.min(1, i / 5); u += 0.02) { p.anim = { ...p.anim, name: 'toss', phase: u, contact: { lat: 0.17, fwd: 0.45, h: 2.75 } }; c.update(p, 1 / 60, { ballPos: { x: 0, y: 2.6, z: -0.5 } }); } if (i > 5) for (let u = 0.65; u <= 0.65 + (i - 5) * 0.08; u += 0.01) { p.anim = { ...p.anim, name: 'serve', phase: u }; c.update(p, 1 / 60, { ballPos: { x: 0, y: 1, z: -6 } }); } }
+  else for (let u = 0.0; u <= end + 1e-6; u += 0.01) { p.anim = { ...p.anim, name: 'swing', shot: sh, side: sd === 'bh' ? 'bh' : 'fh', phase: u, contact: ct }; c.update(p, 1 / 60, { ballPos: { x: 0, y: 1, z: -3 } }); } }
+if (mode === 'run') chars.forEach((c, i) => { const p = ps(); for (let k = 0; k < 90; k++) { p.vel = { x: -4, z: 0 }; p.anim = { ...p.anim, name: 'run', gait: (k * 4 / 60 / 1.5 + i / 9) % 1, strideLen: 1.5, dir: { x: -1, z: 0 }, face: { x: -0.7, z: -0.7 } }; c.update(p, 1 / 60, { ballPos: { x: -3, y: 1, z: -4 } }); } });
+cam.position.set(0, 1.5, mode === 'looks' ? 9.6 : 17.5); cam.lookAt(0, mode === 'looks' ? 0.9 : 1.05, 0); if (Q.get('zoom')) { cam.position.set(+(Q.get('cx') || 0), 1.5, +Q.get('zoom')); cam.lookAt(+(Q.get('cx') || 0), +(Q.get('cy') || 1.2), 0); } r.render(s, cam); window.__ready = true;
+</script></body></html>

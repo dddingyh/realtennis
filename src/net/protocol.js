@@ -74,7 +74,7 @@ export function sanitize(m) {
       return { t: 'fb', timing: FB_TIMINGS.includes(m.timing) ? m.timing : '', timingMs: clamp(num(m.timingMs), -2000, 2000),
         shot: FB_SHOTS.includes(m.shot) ? m.shot : '', quality: clamp(num(m.quality, 0.5), 0, 1), dir: clamp(num(m.dir), -1, 1),
         side: SIDES.includes(m.side) ? m.side : '', serve: !!m.serve, mishit: typeof m.mishit === 'string' ? m.mishit.slice(0, 24) : '',
-        speedKmh: optNum(m.speedKmh, 0, 400) };
+        speedKmh: optNum(m.speedKmh, 0, 400), form: optNum(m.form, 0, 100), tip: typeof m.tip === 'string' ? m.tip.slice(0, 24) : undefined };
     case 'haptic': return { t: 'haptic', pattern: Array.isArray(m.pattern) ? m.pattern.slice(0, 12).map((x) => clamp(num(x), 0, 1000)) : [] };
     default: return null;
   }

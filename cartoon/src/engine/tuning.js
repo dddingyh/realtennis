@@ -30,6 +30,9 @@ export const IDEAL_LAT_V = 0.80;
 export const REACH = { fh: 1.32, bh: 1.18 };
 export const LUNGE = 0.30;
 export const REACH_Y = 2.35;
+// professional style: pace / quality factor for a mere wrist flick (form 0) and for a complete swing (form 1)
+export const FORM_V = [0.62, 1.08], FORM_Q = [0.6, 1.12], FORM_SPIN = [0.6, 1.15];
+export const SMASH_HIT_Y = 2.75, SMASH_REACH = 0.9;      // an overhead swing waits until the ball has dropped to racket height; how far beyond normal reach a jump-smash still gets it
 export const SMASH_Y = 3.05;
 
 // ---- phases (s)
@@ -41,7 +44,8 @@ export const STAMINA = { rush: 0.4, drain: 0.26, jog: 0.006, rest: 0.010, betwee
 // ---- serve
 export const SERVE = {
   raise: 0.25,                      // swing 1 -> release of the ball (s)
-  releaseY: 2.0, apexY: 3.05,       // release height / apex height of the toss
+  releaseY: 2.0, apexY: 3.75,       // release height / apex height of the toss
+  tossQuiet: 0.28,                  // phone: movements this soon after the release still belong to the toss
   catchAfter: 1.0,                  // no hit this long after the apex => toss is caught (re-toss, no fault)
   catchY: 0.45,                     // ...or when the ball falls below this height (it lands ~0.79 s after the apex)
   tSlow: 0.45,                      // serve timing error (s) of the slowest / least placed serve (still mostly in)
@@ -104,7 +108,7 @@ export const Z_BACK = 13.7, Z_FRONT = 11.0, MARGIN_MIN = 0.12;       // preferre
 export const PACE_PEN_FH = 0.014, PACE_PEN_BH = 0.011;               // quality loss per m/s of incoming speed above 22 (bh steadier)
 export const FH_POWER = 1.04, BH_POWER = 0.97, TX_MAX = 7.5;
 
-export const VOLLEY_SCATTER = 3.2;                                    // volleys keep their risk when the global scatter is low
+export const VOLLEY_SCATTER = 4.0;                                    // volleys keep their risk when the global scatter is low
 export const RECOVER_SPEED = 0.75;                                     // recovery run speed (share of VMAX)
 export const BACKRUN = 0.62;                                         // speed factor when running straight away from the net (lobs!)
 export const LOCK_TIME = 0.45;                                       // side is locked this long before contact

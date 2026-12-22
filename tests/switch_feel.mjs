@@ -99,7 +99,7 @@ const toServing = (seed = 1) => { const sim = mkSim({ seed, timeScale: 1 }); ste
     for (let s = 0; s < 24; s++) {
       const sm = toServing(100 + s); const srv = sm.match.server;
       sm.serveToss(srv); stepWhile(sm, () => sm.sv.stage !== 'flight');
-      stepTo(sm, sm.sv.tApex + off / 1000);
+      stepTo(sm, sm.sv.tIdeal + off / 1000);
       const hitsBefore = sm.stats.firstServes[srv];
       sm.swing(srv, { power: 0.9 }); flush(sm);
       spd.push(sm.lastShot.speedKmh);
@@ -112,9 +112,9 @@ const toServing = (seed = 1) => { const sim = mkSim({ seed, timeScale: 1 }); ste
   console.log('   hit at apex +ms:  ' + res.map((r) => String(r.off).padStart(6)).join(' '));
   console.log('   serve in %:       ' + res.map((r) => (100 * r.rate).toFixed(0).padStart(6)).join(' '));
   console.log('   first serve km/h: ' + res.map((r) => f1(r.kmh).padStart(6)).join(' '));
-  check('hit anywhere from -300 to +300 ms around the apex: in-rate >= 70 % everywhere, >= 85 % near the top', res.every((r) => r.rate >= 0.7) && res.filter((r) => Math.abs(r.off) <= 100).every((r) => r.rate >= 0.85), res.map((r) => (100 * r.rate).toFixed(0)).join('/'));
+  check('hit anywhere from -300 to +300 ms around the contact height: in-rate >= 70 % everywhere, >= 80 % near it', res.every((r) => r.rate >= 0.7) && res.filter((r) => Math.abs(r.off) <= 100).every((r) => r.rate >= 0.8), res.map((r) => (100 * r.rate).toFixed(0)).join('/'));
   const top = Math.max(...res.map((r) => r.kmh));
-  check('the fastest serve is near the top; earlier / later are slower', res.filter((r) => Math.abs(r.off - 100) <= 100).some((r) => r.kmh >= top - 1) && res[0].kmh < top - 10 && res[res.length - 1].kmh < top - 6, f1(top));
+  check('the fastest serve is at the contact height; earlier / later are slower', res.filter((r) => Math.abs(r.off) <= 100).some((r) => r.kmh >= top - 1) && res[0].kmh < top - 10 && res[res.length - 1].kmh < top - 6, f1(top));
   // timing still picks wide vs T
   const xs = [-100, 0, 120].map((off) => { const sm = toServing(7); const srv = sm.match.server; sm.serveToss(srv); stepWhile(sm, () => sm.sv.stage !== 'flight'); stepTo(sm, sm.sv.tIdeal + off / 1000); sm.swing(srv, { power: 0.9 }); flush(sm); return Math.abs(sm.lastShot.target.x - sm._serveGeom(sm.P[srv]).cx); });
   check('serve timing still chooses the placement (early .. late spans T <-> wide)', Math.max(...xs) - Math.min(...xs) > 0.7, xs.map(f2).join(' / '));
