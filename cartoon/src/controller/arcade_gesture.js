@@ -147,11 +147,12 @@ export function createArcadeGesture(opts = {}) {
   ro.seq = c.seq !== false; ro.reopen = c.reopen !== false; ro.ref = opts.ref; ro.path = c.path === false ? null : { n: GRID_N, ms: GRID_MS };
   const rec = createRecognizer(ro);
   // swing onset: |omega| rises through onsetDps -> {type:'pre'}: the game can react ~100 ms before the peak is known
-  let onArm = true, onPk = 0, lastPre = -Infinity;
+  // (in a flowing swing the racket head drop runs straight into the stroke: any clear dip followed by a new rise counts)
+  let onPk = 0, onLow = 0, lastPre = -Infinity;
   function onset(t, w) {
-    if (onArm && w > c.onsetDps && t - lastPre > 90) { onArm = false; onPk = w; lastPre = t; return true; }
-    onPk = Math.max(onPk, w);
-    if (!onArm && w < Math.max(c.onsetDps * 0.6, 0.45 * onPk)) { onArm = true; onPk = 0; }
+    if (onPk) { onPk = Math.max(onPk, w); if (w < 0.8 * onPk) { onPk = 0; onLow = w; } return false; }
+    onLow = Math.min(onLow, w);
+    if (w > c.onsetDps && w > 1.15 * onLow + 40 && t - lastPre > 70) { onPk = w; lastPre = t; return true; }
     return false;
   }
   const maxima = [];                       // {t, w}: peaks of |omega| above shakeDps that were followed by a drop to 60 %

@@ -28,12 +28,12 @@ const fin = Number.isFinite;
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export class RemoteAdapter {
-  constructor(sim, playerIndex = 0, host = null, { timingOffsetMs = 0, maxAgeMs = 250, log = false, aimMode = 'timing', tracker = null } = {}) {
+  constructor(sim, playerIndex = 0, host = null, { timingOffsetMs = 0, maxAgeMs = 250, log = false, aimMode = 'timing', tracker = null, personal = false } = {}) {
     this.sim = sim; this.i = playerIndex; this.host = host;
     this.timingOffsetMs = timingOffsetMs; this.maxAgeMs = maxAgeMs; this.log = log;
     this.aimMode = aimMode;          // 'timing': early / late decides the direction; 'swing': the direction of the swing does (aim.js)
     this.tracker = tracker || new AimTracker();
-    this.model = new StrokeModel(loadStrokes());      // the player's own recorded strokes (empty: the phone's default rules decide)
+    this.model = new StrokeModel(personal ? loadStrokes() : []);      // recorded strokes, lab only: in the game anybody may hold the phone, the general rules decide
     this.mute = false;               // true: swings are reported to onMotion but do not reach the game (stroke recording)
     this.onMotion = null;            // lab hook: (msg, dirX) for every swing / onset / rejected movement
     this.override = null;            // forced shot type (hold-to-force chips on the phone)
@@ -50,7 +50,7 @@ export class RemoteAdapter {
   handle(msg) {
     if (!msg || typeof msg.t !== 'string') return;
     switch (msg.t) {
-      case 'hello': { const h = msg.hand === 'L' ? 'L' : 'R'; if (h !== this.hand) this.tracker.reset(); this.hand = h; } this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
+      case 'hello': { const h = msg.hand === 'L' ? 'L' : 'R'; if (h !== this.hand) this.tracker.reset(); this.hand = h; if (this.sim && typeof this.sim.setHand === 'function') this.sim.setHand(this.i, h); } this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
       case 'swing': this._swing(msg); break;
       case 'swingrej': if (this.onMotion) this.onMotion(msg, null); break;
       case 'swingpre': if (this.onMotion) this.onMotion(msg, null); if (!this.paused && this.sim && typeof this.sim.swingPre === 'function') this.sim.swingPre(this.i); break;

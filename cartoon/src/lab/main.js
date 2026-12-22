@@ -64,7 +64,7 @@ function applyTuning(partial) {
 function newSim() {
   const base = {
     surface: cfg.surface, timeScale: tuningVals.timeScale ?? 0.8, seed: (Math.random() * 1e9) | 0, format: { sets: 1, gamesPerSet: 6, tiebreak: true },
-    players: [{ human: true, hand: 'R', name: '你', remote: !!host }, { human: cfg.mode === 'drill', hand: 'R', name: 'AI', ai: { level: cfg.mode === 'rally' ? cfg.aiLevel : 0.2, style: cfg.aiStyle } }],
+    players: [{ human: true, hand: (phoneState && phoneState.hand) || 'R', name: '你', remote: !!host }, { human: cfg.mode === 'drill', hand: 'R', name: 'AI', ai: { level: cfg.mode === 'rally' ? cfg.aiLevel : 0.2, style: cfg.aiStyle } }],
   };
   let s = null, name = 'v1';
   if (E.v2) { try { s = new E.v2({ ...base, tuning: { ...tuningVals } }); name = 'v2'; } catch (e) { console.warn('[lab] v2 constructor failed, falling back to v1', e); s = null; } }
@@ -409,12 +409,13 @@ function buildModePanel() {
       { html: '<div class="row"><button id="btnNew" style="grid-column:1/4">新对局 (应用 AI 设置)</button></div>', bind() { $('btnNew').onclick = () => newSim(); } },
       note('真实计分。发球：按挥拍键抛球，到最高点再按一次。'));
   } else if (cfg.mode === 'drill') {
-    parts.push({ html: '<div class="row"><button id="btnCalib" style="grid-column:1/4">① 节奏校准（12 球）</button></div>', bind() { $('btnCalib').onclick = () => startDrill('calib'); } },
-      { html: '<div class="row"><button id="btnAim" style="grid-column:1/4">② 定向练习（18 球）</button></div>', bind() { $('btnAim').onclick = () => startDrill('aim'); } },
-      { html: '<div class="row"><button id="btnTeach" style="grid-column:1/4">③ 教它认识我的动作（7 种 × 4 次）</button></div>', bind() { $('btnTeach').onclick = startTeach; } },
+    parts.push(note('不用校准、不用录动作，连上手机直接练就行。'),
+      { html: '<div class="row"><button id="btnAim" style="grid-column:1/4">开始练习（18 球）</button></div>', bind() { $('btnAim').onclick = () => startDrill('aim'); } },
+      { html: '<div class="row"><button id="btnCalib" style="grid-column:1/4">可选：节奏校准（12 球）</button></div>', bind() { $('btnCalib').onclick = () => startDrill('calib'); } },
+      { html: '<div class="row"><button id="btnTeach" style="grid-column:1/4">可选：录入我的动作（7 种 × 4 次）</button></div>', bind() { $('btnTeach').onclick = startTeach; } },
       { html: '<div class="row"><button id="btnForget" style="grid-column:1/4">清除节奏和动作记录</button></div>', bind() { $('btnForget').onclick = () => { drill.stop(); clearRhythm(); saveStrokes([]); teachReport = null; tracker.reset(); newSim(); renderDrill(); }; } },
       { html: '<div id="drillOut"></div>', bind() { renderDrill(); } },
-      note('先连手机再校准。换电视、换手机后重做一次。键盘也能做定向练习。'));
+      note('录入的动作只在实验室生效；正式游戏用通用规则，谁来都能直接玩。'));
   } else {
     if (cfg.mode === 'demo') parts.push(selectBox('球种', 'shot', d, [['topspin', '上旋'], ['flat', '平击'], ['slice', '切削'], ['lob', '挑高']]),
       { html: `<div class="row"><span class="n">时机偏移</span><input type="range" id="sl_offset" min="-150" max="150" step="5" value="${d.offset}"><output id="sl_offset_o">${d.offset}ms</output></div>`, bind() { $('sl_offset').addEventListener('input', (e) => { d.offset = +e.target.value; swingDemoOff = d.offset; $('sl_offset_o').textContent = d.offset + 'ms'; saveCfg(); }); } },
@@ -432,7 +433,7 @@ function buildModePanel() {
 function setMode(mode) {
   cfg.mode = mode; saveCfg();
   document.querySelectorAll('#modeBtns button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
-  buildModePanel(); newSim(); toast({ rally: '对打：真实计分', machine: '发球机', demo: '击球演示', drill: '手感练习：先校准，再练方向' }[mode]);
+  buildModePanel(); newSim(); toast({ rally: '对打：真实计分', machine: '发球机', demo: '击球演示', drill: '手感练习：连上手机直接开始' }[mode]);
 }
 function setCam(c) { cfg.cam = c; saveCfg(); scene.setCamera(c); document.querySelectorAll('#camBtns button').forEach((b) => b.classList.toggle('on', b.dataset.cam === c)); }
 scene.onCamChange = (c) => { document.querySelectorAll('#camBtns button').forEach((b) => b.classList.toggle('on', b.dataset.cam === c)); };
@@ -460,7 +461,7 @@ async function enablePhone() {
 }
 function attachRemote() {
   if (!host || !attachRemote.RA || !sim) return;
-  try { remote = new attachRemote.RA(sim, 0, host, { timingOffsetMs: store.get('phoneOffset', 0), aimMode: cfg.aimMode, tracker }); remote.onMotion = (m, x) => { if (drill.active) drill.onMotion(m, x); if (m.t === 'swing') { if (teach.active) teach.onSwing(m); else showPath(m); } if (m.t === 'swing' && !(m.rev >= 3)) toast('手机页面是旧版本：请在手机上刷新，或重新扫码'); }; } catch (e) { console.warn('RemoteAdapter failed', e); }
+  try { remote = new attachRemote.RA(sim, 0, host, { timingOffsetMs: store.get('phoneOffset', 0), aimMode: cfg.aimMode, tracker, personal: true }); remote.onMotion = (m, x) => { if (drill.active) drill.onMotion(m, x); if (m.t === 'swing') { if (teach.active) teach.onSwing(m); else showPath(m); } if (m.t === 'swing' && !(m.rev >= 3)) toast('手机页面是旧版本：请在手机上刷新，或重新扫码'); }; } catch (e) { console.warn('RemoteAdapter failed', e); }
 }
 function disablePhone() { if (host) { try { host.close(); } catch (e) { /* */ } } host = null; if (remote) { try { remote.destroy(); } catch (e) { /* */ } } remote = null; phoneState = null; $('qr').width = 10; $('phoneUrl').textContent = ''; $('phoneInfo').textContent = ''; $('btnPhone').textContent = '启用手机连接'; }
 function updatePhoneUi() {

@@ -17,7 +17,7 @@ export const FORMATS = [
   { id: 'bo3', name: '三盘两胜短盘', desc: '每盘先赢4局，无占先', format: { sets: 3, gamesPerSet: 4, tiebreak: true, shortGames: true } },
 ];
 export const DEFAULTS = {
-  style: 'baseliner', level: 0.5, surface: 'hard', format: 'set', speed: 0.8, control: 'keyboard', hand: 'R', offset: 0,
+  style: 'baseliner', level: 0.5, surface: 'hard', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', hand: 'R', offset: 0,
   look0: 0, look1: 1, charstyle: 'chibi', sound: true, timing: false, landing: true, speech: false,
 };
 const KEY = 'cartoon-tennis-settings-v1';
@@ -51,7 +51,7 @@ export function createMenu(root, opts) {
   const card = el('div', 'menu-card');
   card.innerHTML = `
     <header class="mhead"><div class="logo"><b>卡通网球</b><small>ARCADE TENNIS</small></div>
-      <div class="tagline">挥拍时机决定球路 · 早打拉向对角，晚打推向直线</div>
+      <div class="tagline">手机：往哪挥打哪 · 键盘：早按拉斜线，晚按推直线</div>
       <a class="pixel-link" href="../index.html">← 像素复古版</a></header>
     <div class="mgrid"><section class="mcol" id="colL"></section><section class="mcol" id="colR"></section></div>
     <footer class="mfoot"><div class="khelp" id="mKeyHelp"></div><button class="start-btn" id="mStart">开始比赛 ▶</button></footer>`;
@@ -112,6 +112,8 @@ export function createMenu(root, opts) {
   const phone = el('div', 'phone-panel hidden');
   phone.innerHTML = `<canvas id="qr" width="132" height="132"></canvas><div class="pinfo"><div class="room">房间号 <b id="roomCode">----</b></div><div class="pstat wait" id="phoneStatus">正在创建房间…</div><small id="phoneUrl"></small><small>用手机扫码，打开后点“开始”并允许动作传感器；像挥拍一样挥动手机。</small></div>`;
   sCtl.appendChild(phone);
+  const aimBox = el('div', 'hidden'); aimBox.style.marginTop = '8px'; sCtl.appendChild(aimBox);
+  seg(aimBox, [{ id: 'swing', name: '往哪挥打哪' }, { id: 'timing', name: '早挥晚挥定左右' }], 'aimMode');
   refs.phone = phone;
   const row2 = el('div', 'two'); Rr.appendChild(row2);
   const sHand = section(row2, '惯用手'); seg(sHand, [{ id: 'R', name: '右手' }, { id: 'L', name: '左手' }], 'hand');
@@ -141,7 +143,7 @@ export function createMenu(root, opts) {
       else if (typeof help === 'string') t = help; else if (help && typeof help === 'object') t = Object.entries(help).map(([k, v]) => `${k} ${v}`).join('　·　');
       kh.innerHTML = t ? `<b>键盘</b> ${t}` : '';
     },
-    showPhone(v) { phone.classList.toggle('hidden', !v); },
+    showPhone(v) { phone.classList.toggle('hidden', !v); aimBox.classList.toggle('hidden', !v); },
     setPhone(st) {
       if (!st) return;
       const room = card.querySelector('#roomCode'); if (room) room.textContent = st.roomCode || '----';

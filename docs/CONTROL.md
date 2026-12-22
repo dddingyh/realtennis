@@ -67,5 +67,13 @@ left / right 53 % -> 97 %. (Take-back and stroke shapes are still assumptions; o
     Published single-sensor studies: forehand / backhand / serve 93-97 %, topspin against slice ~80 %; backhand slice path 15-25 deg downward.
     Synthetic strokes (`tests/real_strokes.mjs`, key poses are assumptions): rules 93-100 %, unusual styles 75 % -> 96 % with recordings.
 
+## Fifth pass: no setup for anybody
+16. The game needs no calibration and no recording. Recorded strokes (15.) are used only in the lab (`RemoteAdapter({personal: true})`); rhythm, direction centre
+    and usual speed are learned while playing, with small weights so that a friend can take over. `tests/friends.test.mjs`: 40 random players (hand, grip, tempo,
+    speed, rhythm, phone, network), 16 balls each, nothing set up: every ball hit, fh / bh 100 %, a drive taken for a slice / lob 0.4 %, left / right ~80 %.
+17. If only a take-back turning the wrong way was seen, a plain central ball is played. Onsets re-arm after any clear dip, so a racket head drop that runs
+    straight into the stroke is followed by the stroke.
+18. The game has the swing-direction control too (menu 往哪挥打哪, default; 早挥晚挥定左右 = timing). The playing hand comes from the phone (`sim.setHand`).
+
 ## Tests
 `tests/stroke.test.mjs`, `tests/teach_e2e.mjs` (browser, ~90 s), `tests/swingdir.test.mjs` (bounce, swing direction, centre tracking, weak backswings, slice), `tests/control.mjs` (placement, saves, matches on the modelled phone), `tests/backswing.test.mjs`, `tests/drill.test.mjs`, `tests/lab_e2e.mjs` (browser, ~100 s).

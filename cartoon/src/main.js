@@ -35,7 +35,7 @@ async function loadMods() {
 
 // ------------------------------------------------------------------ state
 const S = loadSettings();
-for (const [k, t] of [['surface', 's'], ['style', 's'], ['control', 's'], ['hand', 's'], ['format', 's'], ['level', 'n'], ['speed', 'n'], ['offset', 'n']]) {
+for (const [k, t] of [['surface', 's'], ['style', 's'], ['control', 's'], ['aimMode', 's'], ['hand', 's'], ['format', 's'], ['level', 'n'], ['speed', 'n'], ['offset', 'n']]) {
   const v = Q.get(k); if (v != null && v !== '') S[k] = t === 'n' ? Number(v) : v;
 }
 if (S.level > 1) S.level = Math.min(1, S.level / 10);
@@ -94,7 +94,7 @@ async function startMatch(settings) {
   names = ['你', st ? '对手' : '对手'];
   const cfg = {
     surface: settings.surface, timeScale: settings.speed, seed: (Math.random() * 1e9) | 0, format: { ...fmt },
-    players: [{ human: true, hand: settings.hand, name: names[0], look: lk[0], remote: settings.control === 'phone' }, { human: false, hand: 'R', name: names[1], look: lk[1], ai: { level: settings.level, style: settings.style } }],
+    players: [{ human: true, hand: (settings.control === 'phone' && phoneState && phoneState.hand) || settings.hand, name: names[0], look: lk[0], remote: settings.control === 'phone' }, { human: false, hand: 'R', name: names[1], look: lk[1], ai: { level: settings.level, style: settings.style } }],
   };
   if (detachKb) { try { detachKb(); } catch (e) { /* ignore */ } detachKb = null; kbHandle = null; }
   if (remote) { try { remote.destroy(); } catch (e) { /* ignore */ } remote = null; }
@@ -110,7 +110,7 @@ async function startMatch(settings) {
   if (settings.control === 'phone') {
     applyRhythm(sim, humanIdx);
     await ensureHost();
-    if (mods.RemoteAdapter && host) { try { remote = new mods.RemoteAdapter(sim, humanIdx, host, { timingOffsetMs: settings.offset }); } catch (e) { console.warn('RemoteAdapter failed', e); } }
+    if (mods.RemoteAdapter && host) { try { remote = new mods.RemoteAdapter(sim, humanIdx, host, { timingOffsetMs: settings.offset, aimMode: settings.aimMode === 'timing' ? 'timing' : 'swing' }); } catch (e) { console.warn('RemoteAdapter failed', e); } }
   }
   hud.showKeyHelp(settings.control === 'keyboard');
   clearTimeout(startMatch.kt); startMatch.kt = setTimeout(() => hud.showKeyHelp(false), 12000);
@@ -287,6 +287,7 @@ async function init() {
       else if (key === 'look0' || key === 'look1') { stage.setCharacters(charFactory, [looks[S.look0] || looks[0], looks[S.look1] || looks[1] || looks[0]]); }
       else if (key === 'control') { menu.showPhone(S.control === 'phone'); if (S.control === 'phone') ensureHost(); else closeHost(); }
       else if (key === 'offset' && remote) remote.setTimingOffset(S.offset);
+      else if (key === 'aimMode' && remote) remote.aimMode = S.aimMode;
       else if (key === 'sound') { sfx.unlock(); sfx.setMuted(!S.sound); }
       else if (key === 'speech') sfx.speechOn = !!S.speech;
       else if (key === 'timing') stage.ball.showTiming = !!S.timing; else if (key === 'landing') stage.ball.showLanding = !!S.landing;

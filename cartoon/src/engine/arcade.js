@@ -114,6 +114,13 @@ export class ArcadeSim2 {
   pause(v = true) { this.paused = !!v; }
   drainEvents() { const e = this.events; this.events = []; return e; }
   emit(e) { this.events.push(e); }
+  /** The person holding the phone says which hand he plays with. */
+  setHand(i, hand) {
+    const p = this.P[i], h = hand === 'L' ? 'L' : 'R'; if (!p || p.hand === h) return false;
+    p.hand = h; p.handX = (h === 'R' ? 1 : -1) * p.facing; if (this.state.players[i]) this.state.players[i].hand = h;
+    if (p.plan && !p.plan.swing) this._planFor(p, null);
+    return true;
+  }
   /** Set the estimated phone latency (ms) of player i (the swing ring then closes one lag early). Normally learned from ageMs. */
   setLag(i, ms) { const p = this.P[i]; p.lagMs = clamp(ms, 0, 200); p.lagInit = true; }
   _win(src) { const K = this.K; return src === 'remote' ? K.REMOTE : { T_MISS: K.T_MISS, T_MISS_LATE: K.T_MISS_LATE, T_PERFECT: K.T_PERFECT }; }
@@ -1124,6 +1131,7 @@ export class ArcadeSim2 {
     const plan = p.plan, sw = plan.swing;
     plan.resolved = true;
     if (sw.src === 'remote' && !sw.prep) this._learnBias(p, sw.t, sw.power);
+    if (sw.prep && sw.meta && sw.meta.side !== plan.side) { sw.shot = 'topspin'; if (sw.dirX !== null) sw.dirX = 0; }      // only a take-back was seen: play a plain, central ball
     // The ball is struck where it really is NOW (after an early swing was buffered, or a late / remote swing arrived);
     // only the timing t (judged at the swing's own time, ageMs compensated) is historical. No rewind of the ball => no teleport.
     const snap = { pos: p.pos, vel: p.vel, stamina: p.stamina };

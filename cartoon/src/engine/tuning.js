@@ -116,7 +116,7 @@ export const REPLY_W = 3.9, BISECT_GAIN = 1.0;                      // half widt
 // -- rhythm: a person swings at the ball he SEES (display delay, "the ball is beside me now"), which is systematically later than the
 //    engine's ideal moment. Each phone player has a learned offset biasMs (real ms); timing is judged around it.
 export const BIAS0 = 170, BIAS_MIN = -60, BIAS_MAX = 380;           // starting guess and limits (real ms)
-export const BACK_T = 0.16, BACK_POWER = 0.6, BACK_WAIT = 0.14, PREP_WAIT = 0.15;      // a weak swing earlier than BACK_T (sim s) is probably a backswing: wait this much longer (sim s) for the real one
+export const BACK_T = 0.16, BACK_POWER = 0.6, BACK_WAIT = 0.14, PREP_WAIT = 0.20;      // a weak swing earlier than BACK_T (sim s) is probably a backswing: wait this much longer (sim s) for the real one
 export const AIM_SWING_X = 3.3;                                     // swing-direction control: lateral target (m) of a full left / right swing
 // -- a skidding slice stays low: replies lose quality and pace (deg. 1 = full backspin, ankle-high ball)
 export const SLICE_IN_Q = 0.52, SLICE_IN_V = 0.22;

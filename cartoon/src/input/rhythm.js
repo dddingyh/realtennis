@@ -11,11 +11,11 @@ export function saveRhythm(ms, n, calibrated = false) {
   return r;
 }
 export function clearRhythm() { try { localStorage.removeItem(KEY); } catch (e) { /* */ } }
-/** Start from the stored rhythm. The weight is limited, so a new screen or phone is still learned within ~10 swings. */
+/** Start from the stored rhythm. The weight is small: a friend who takes over the phone is learned within a few swings. */
 export function applyRhythm(sim, i = 0) {
   const r = loadRhythm();
   if (!r || !sim || typeof sim.setBias !== 'function') return false;
-  sim.setBias(i, r.ms, Math.min(12, r.n || 0));
+  sim.setBias(i, r.ms, Math.min(5, r.n || 0));
   return true;
 }
 /** Remember what the engine has learned (call it after the player's strokes). */

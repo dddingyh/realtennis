@@ -34,7 +34,7 @@ export function classifyPath(path, { rise = null, face = null } = {}) {
   const f = pathFeatures(path);
   const slope = rise === null ? f.slope : 0.5 * f.slope + 0.5 * rise, fc = face === null ? f.face : face;
   // overhead: racket prepared high, still above the hand at contact, coming down steeply
-  if (f.contact > 48 || (f.contact > 12 && f.high > 58 && slope < -42)) return { shot: 'smash', f, slope, margin: 10 };
+  if (f.high > 58 && f.contact > 12 && slope < -42) return { shot: 'smash', f, slope, margin: 10 };
   // arm stroke: the racket head hardly tilts, the whole hand travels up / down -> the measured hand path decides
   const tail = path.map((p) => p[1]);
   if (rise !== null && Math.max(...tail) - Math.min(...tail) < 26) {
