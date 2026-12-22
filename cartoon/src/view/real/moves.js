@@ -1,9 +1,10 @@
-// Body motion of the 3D-cartoon players: whole-body key poses of real tennis strokes, blended with footwork. Pure maths (no three.js).
+// Body motion of the athletes: whole-body key poses of real tennis strokes, blended with footwork. Pure maths (no three.js).
 //
 // Stroke space: s = toward the hitting side (forehand: racket-arm side, backhand: the other side), u = up from the shoulder line, f = toward the net.
 // Channels of a key: coil = shoulders turned toward the hitting side (deg), hip = pelvis turn (deg), low = knee bend (m), shift = weight toward the net (m),
 //   H = racket hand, A = racket axis (hand -> tip), O = other hand (null = both hands on the grip), tilt = trunk bent forward (deg).
-export const DIM = Object.freeze({ hip: 0.83, thigh: 0.41, shin: 0.38, ankle: 0.075, spine: 0.43, shoulderX: 0.172, hipX: 0.088, upper: 0.275, fore: 0.255, sweet: 0.5, neck: 0.08, head: 0.215 });
+// Dimensions come from the athlete's own skeleton (athlete.js); these are the defaults of a 1.85 m player.
+export const DIM = { hip: 0.94, thigh: 0.45, shin: 0.43, ankle: 0.09, spine: 0.46, shoulderX: 0.19, hipX: 0.09, upper: 0.29, fore: 0.33, sweet: 0.5, neck: 0.1, head: 0.14 };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), lerp = (a, b, t) => a + (b - a) * t, D2R = Math.PI / 180;
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const k = (t, coil, hip, low, shift, H, A, O, tilt = 8) => ({ t, v: [coil, hip, low, shift, ...H, ...A, ...(O || H), tilt, O ? 0 : 1] });
@@ -107,14 +108,15 @@ export function ik(a, c, l1, l2, pole, out) {
 }
 
 export class Motion {
-  constructor() {
+  constructor(dim = {}) {
+    this.D = { ...DIM, ...dim }; this.t2 = READY.slice(); this.t3 = READY.slice();
     this.v = READY.slice(); this.t = this.v.slice(); this.a = this.v.slice(); this.b = this.v.slice();
     this.yaw = null; this.time = 0; this.side = 1; this.legs = 0; this.w = 0; this.hop = 0; this.speed = 0; this.lean = 0;
     this.lastStroke = null; this.contactW = 0; this.stance = 0;
     // result, in the character's local frame (x = left, y = up, z = forward)
     this.out = { pelvis: [0, 0, 0], pelvisYaw: 0, chest: [0, 0, 0], chestYaw: 0, tilt: 0, bend: 0, head: [0, 0, 0], headYaw: 0, headPitch: 0,
       sh: [[0, 0, 0], [0, 0, 0]], el: [[0, 0, 0], [0, 0, 0]], hand: [[0, 0, 0], [0, 0, 0]], hipJ: [[0, 0, 0], [0, 0, 0]], knee: [[0, 0, 0], [0, 0, 0]], foot: [[0, 0, 0], [0, 0, 0]], footPitch: [0, 0], footYaw: [0, 0],
-      racketA: [0, 1, 0], racketN: [0, 0, 1], two: 0, phase: 0, stroke: null };
+      pole: [[0, -1, 0], [0, -1, 0]], kpole: [[0, 0, 1], [0, 0, 1]], racketA: [0, 1, 0], racketN: [0, 0, 1], two: 0, phase: 0, stroke: null };
   }
   update(ps, dt, ctx = {}) {
     const an = ps.anim, o = this.out, dom = ps.hand === 'L' ? 1 : -1, base = ps.pos.z > 0 ? Math.PI : 0;      // dom: x sign of the racket arm
@@ -130,7 +132,7 @@ export class Motion {
       prep = Math.max(an.prep || 0, 0.55); ph = high ? 0.14 + 0.14 * (an.prep || 0) : 0.16 * prep + 0.02 * (an.prep || 0); this.side = high ? 1 : side;
     }
     const t = this.t;
-    if (keys) sample(keys, ph, t); else for (let i = 0; i < N; i++) t[i] = READY[i];
+    if (keys) { const w = swing || serve ? 1 : 0; sample(keys, ph, t); sample(keys, Math.min(1, ph + 0.05 * w), this.t2); sample(keys, Math.min(1, ph + 0.025 * w), this.t3); t[1] = this.t2[1]; t[2] = this.t2[2]; t[3] = this.t2[3]; t[0] = this.t3[0]; t[13] = this.t3[13]; } else for (let i = 0; i < N; i++) t[i] = READY[i];
     const s = dom * this.side;                                              // x sign of the hitting side
     const spd = ps.vel ? Math.hypot(ps.vel.x, ps.vel.z) : 0; this.speed += (spd - this.speed) * (1 - Math.exp(-10 * dt));
     const run = sm(0.6, 3.6, this.speed), gait = (an.gait || 0) * Math.PI * 2;
@@ -151,7 +153,7 @@ export class Motion {
     const ty = an.face && (an.face.x || an.face.z) ? Math.atan2(an.face.x, an.face.z) : base, want = swing || toss || serve ? base : ty;
     if (this.yaw === null) this.yaw = want; let dy = want - this.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; this.yaw += dy * (1 - Math.exp(-12 * dt));
     // overhead: leave the ground early enough to meet a high ball
-    const cq = an.contact, reach = 2.24, up = cq && (swing && an.shot === 'smash' || serve) ? Math.min(0.75, Math.max(0, cq.h - reach)) * sm(0.36, 0.5, ph) * (1 - sm(0.52, 0.8, ph)) : 0;
+    const cq = an.contact, reach = 2.46, up = cq && (swing && an.shot === 'smash' || serve) ? Math.min(0.75, Math.max(0, cq.h - reach)) * sm(0.36, 0.5, ph) * (1 - sm(0.52, 0.8, ph)) : 0;
     this.lift = up > (this.lift || 0) ? up : (this.lift || 0) * Math.exp(-9 * dt);
     const jump = Math.max(0, ps.y || 0, this.lift);
     // ---- contact: the sweet spot meets the ball at phase 0.5
@@ -160,15 +162,15 @@ export class Motion {
     if (c && cw > 0) { const ax = (an.shot === 'smash' || serve ? dom : s) * c.lat, az = c.fwd, r = base - this.yaw, cs = Math.cos(r), sn = Math.sin(r); C = [ax * cs + az * sn, c.h - jump, -ax * sn + az * cs]; }
     // ---- trunk
     let low = v[2] + 0.02 * run, tilt = v[13], shiftX = 0, shiftZ = v[3];
-    if (C) { const need = clamp(1.02 - C[1], 0, 0.75); low += cw * need * 0.36; tilt += cw * need * 34; const far = Math.abs(C[0]) - 0.95; if (far > 0) shiftX = Math.sign(C[0]) * Math.min(0.3, far) * cw; shiftZ += cw * clamp(C[2] - 0.62, -0.12, 0.25); }
+    if (C) { const need = clamp(1.0 - C[1], 0, 0.75); low += cw * need * 0.36; tilt += cw * need * 34; const far = Math.abs(C[0]) - 0.95; if (far > 0) shiftX = Math.sign(C[0]) * Math.min(0.3, far) * cw; shiftZ += cw * clamp(C[2] - 0.62, -0.12, 0.25); }
     const bob = run * 0.035 * Math.cos(gait * 2) + (an.name === 'ready' || an.name === 'split' ? 0.012 * Math.sin(this.time * 5.2) : 0);
-    const py = DIM.hip - low + bob;
+    const py = this.D.hip - low + bob;
     o.pelvis[0] = shiftX * 0.6; o.pelvis[1] = py + jump; o.pelvis[2] = shiftZ * 0.6;
     o.pelvisYaw = s * v[1] * D2R; o.chestYaw = s * v[0] * D2R; o.tilt = tilt * D2R;
     const lx = an.dir && ps.vel ? this._local(an.dir, 0) : 0, lz = an.dir ? this._local(an.dir, 1) : 0; this.lean += ((run * (an.accel || 0)) - this.lean) * (1 - Math.exp(-8 * dt));
-    const bx = shiftX * 0.5 + lx * run * 0.05, bz = Math.sin(o.tilt) * DIM.spine + lz * run * 0.05 + shiftZ * 0.4; o.bend = lx * run * 0.1;
-    o.chest[0] = o.pelvis[0] + bx; o.chest[1] = o.pelvis[1] + Math.cos(o.tilt) * DIM.spine; o.chest[2] = o.pelvis[2] + bz;
-    const cy = Math.cos(o.chestYaw), sy = Math.sin(o.chestYaw), sx = DIM.shoulderX, dip = clamp(v[5] + 0.1, -0.3, 0.6) * 0.1;
+    const bx = shiftX * 0.5 + lx * run * 0.05, bz = Math.sin(o.tilt) * this.D.spine + lz * run * 0.05 + shiftZ * 0.4; o.bend = lx * run * 0.1;
+    o.chest[0] = o.pelvis[0] + bx; o.chest[1] = o.pelvis[1] + Math.cos(o.tilt) * this.D.spine; o.chest[2] = o.pelvis[2] + bz;
+    const cy = Math.cos(o.chestYaw), sy = Math.sin(o.chestYaw), sx = this.D.shoulderX, dip = clamp(v[5] + 0.1, -0.3, 0.6) * 0.1;
     const DI = 0, OI = 1;                                                   // index 0 = racket arm, 1 = other arm
     o.sh[DI][0] = o.chest[0] + dom * sx * cy; o.sh[DI][1] = o.chest[1] - 0.03 + dip; o.sh[DI][2] = o.chest[2] - dom * sx * sy;
     o.sh[OI][0] = o.chest[0] - dom * sx * cy; o.sh[OI][1] = o.chest[1] - 0.03 - dip * 0.4; o.sh[OI][2] = o.chest[2] + dom * sx * sy;
@@ -176,8 +178,8 @@ export class Motion {
     const A = o.racketA; A[0] = s * v[7]; A[1] = v[8]; A[2] = v[9]; nrm(A);
     const H = o.hand[DI], sh0 = o.chest[1] - 0.03; H[0] = o.chest[0] * 0.7 + s * v[4]; H[1] = sh0 + v[5]; H[2] = o.chest[2] * 0.7 + v[6];
     if (C) {
-      const hx = C[0] - A[0] * DIM.sweet, hy = C[1] + jump - A[1] * DIM.sweet, hz = C[2] - A[2] * DIM.sweet; H[0] = lerp(H[0], hx, cw); H[1] = lerp(H[1], hy, cw); H[2] = lerp(H[2], hz, cw);
-      const S = o.sh[DI], L = (DIM.upper + DIM.fore) * 0.99, d = Math.hypot(H[0] - S[0], H[1] - S[1], H[2] - S[2]);
+      const hx = C[0] - A[0] * this.D.sweet, hy = C[1] + jump - A[1] * this.D.sweet, hz = C[2] - A[2] * this.D.sweet; H[0] = lerp(H[0], hx, cw); H[1] = lerp(H[1], hy, cw); H[2] = lerp(H[2], hz, cw);
+      const S = o.sh[DI], L = (this.D.upper + this.D.fore) * 0.99, d = Math.hypot(H[0] - S[0], H[1] - S[1], H[2] - S[2]);
       if (d > L) { const r = L / d; H[0] = S[0] + (H[0] - S[0]) * r; H[1] = S[1] + (H[1] - S[1]) * r; H[2] = S[2] + (H[2] - S[2]) * r; const B = nrm([C[0] - H[0], C[1] + jump - H[1], C[2] - H[2]]); A[0] = lerp(A[0], B[0], cw); A[1] = lerp(A[1], B[1], cw); A[2] = lerp(A[2], B[2], cw); nrm(A); }
     }
     // face normal: perpendicular to the axis, toward the net around contact, else kept close to the previous one
@@ -187,21 +189,21 @@ export class Motion {
     // ---- other hand
     const O = o.hand[OI], two = clamp(v[14], 0, 1); O[0] = o.chest[0] * 0.7 + s * v[10]; O[1] = sh0 + v[11]; O[2] = o.chest[2] * 0.7 + v[12];
     if (two > 0.01) { O[0] = lerp(O[0], H[0] + A[0] * 0.09, two); O[1] = lerp(O[1], H[1] + A[1] * 0.09, two); O[2] = lerp(O[2], H[2] + A[2] * 0.09, two); } o.two = two;
-    if (toss && ph < 0.42 && ctx.ball) { /* the ball sits in this hand: view/toon/hero.js places it from the pose */ }
+    if (toss && ph < 0.42 && ctx.ball) { /* the ball sits in this hand: athlete.js places it from the pose */ }
     const over = sm(0.0, 0.35, v[5]);
-    ik(o.sh[DI], H, DIM.upper, DIM.fore, [dom * lerp(0.5, 1, over), lerp(-1, -0.15, over), lerp(-0.5, -0.35, over)], o.el[DI]);
-    ik(o.sh[OI], O, DIM.upper, DIM.fore, [-dom * 0.6, -1, -0.3], o.el[OI]);
-    if (two > 0.6) { const S = o.sh[OI], L = (DIM.upper + DIM.fore) * 0.99, d = Math.hypot(O[0] - S[0], O[1] - S[1], O[2] - S[2]); void d; void L; }
+    o.pole[DI] = [dom * lerp(0.55, 1, over), lerp(-1, -0.2, over), lerp(-0.55, -0.5, over)]; ik(o.sh[DI], H, this.D.upper, this.D.fore, o.pole[DI], o.el[DI]);
+    o.pole[OI] = [-dom * 0.7, -1, -0.4]; ik(o.sh[OI], O, this.D.upper, this.D.fore, o.pole[OI], o.el[OI]);
+    if (two > 0.6) { const S = o.sh[OI], L = (this.D.upper + this.D.fore) * 0.99, d = Math.hypot(O[0] - S[0], O[1] - S[1], O[2] - S[2]); void d; void L; }
     // ---- head looks at the ball
-    let hy = 0, hp = 0; if (ctx.ball) { const wx = ctx.ball.x - ps.pos.x, wz = ctx.ball.z - ps.pos.z, r = Math.atan2(wx, wz) - this.yaw; hy = clamp(Math.atan2(Math.sin(r), Math.cos(r)), -1.15, 1.15); hp = clamp(Math.atan2(ctx.ball.y - 1.5 - jump, Math.max(1.2, Math.hypot(wx, wz))), -0.55, 0.85); if (Math.abs(r) > 2 && Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) > 1.7) hy *= 0.3; }
+    let hy = 0, hp = 0; if (ctx.ball) { const wx = ctx.ball.x - ps.pos.x, wz = ctx.ball.z - ps.pos.z, r = Math.atan2(wx, wz) - this.yaw; hy = clamp(Math.atan2(Math.sin(r), Math.cos(r)), -1.15, 1.15); hp = clamp(Math.atan2(ctx.ball.y - 1.62 - jump, Math.max(1.2, Math.hypot(wx, wz))), -0.55, 0.85); if (Math.abs(r) > 2 && Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) > 1.7) hy *= 0.3; }
     if (an.name === 'dejected') hp = -0.5; if (an.name === 'celebrate') hp = 0.15;
     const hm = 1 - Math.exp(-12 * dt); o.headYaw += (hy - o.headYaw) * hm; o.headPitch += (hp - o.headPitch) * hm;
-    o.head[0] = o.chest[0] + Math.sin(o.headYaw) * 0.01; o.head[1] = o.chest[1] + DIM.neck + DIM.head * 0.86; o.head[2] = o.chest[2] + Math.sin(o.tilt) * 0.12 + 0.02;
+    o.head[0] = o.chest[0] + Math.sin(o.headYaw) * 0.01; o.head[1] = o.chest[1] + this.D.neck + this.D.head * 0.86; o.head[2] = o.chest[2] + Math.sin(o.tilt) * 0.12 + 0.02;
     // ---- legs
     const st = this.stance += ((keys ? 1 : 0) * (1 - run) - this.stance) * (1 - Math.exp(-10 * dt));
     const py2 = Math.cos(o.pelvisYaw), ps2 = Math.sin(o.pelvisYaw), str = (an.strideLen || 0.6);
     for (let i = 0; i < 2; i++) {
-      const x = i === 0 ? dom : -dom, hj = o.hipJ[i], ft = o.foot[i]; hj[0] = o.pelvis[0] + x * DIM.hipX * py2; hj[1] = o.pelvis[1] - 0.02; hj[2] = o.pelvis[2] - x * DIM.hipX * ps2;
+      const x = i === 0 ? dom : -dom, hj = o.hipJ[i], ft = o.foot[i]; hj[0] = o.pelvis[0] + x * this.D.hipX * py2; hj[1] = o.pelvis[1] - 0.02; hj[2] = o.pelvis[2] - x * this.D.hipX * ps2;
       const wide = lerp(0.2, 0.13, run), front = (x === s ? -0.17 : 0.2) * st, sw = x * lerp(wide, 0.23, st);
       let fx = sw, fz = front, fy = 0, fp = 0;
       if (run > 0.01 || this.speed > 0.15) {
@@ -211,8 +213,8 @@ export class Motion {
       }
       if (keys && x === s && this.side) { const f = sm(0.48, 0.66, swing || serve ? ph : 0) * st; fy += 0.03 * f; fp += 0.75 * f; fz += 0.06 * f; }      // the back foot comes up on its toe in the follow-through
       if (jump > 0.02) { fy += jump + (i ? 0.02 : 0.1) * sm(0.02, 0.2, jump); fp += 0.6 * sm(0.02, 0.2, jump); fx = lerp(fx, x * 0.12, 0.5); }
-      ft[0] = fx; ft[1] = fy + DIM.ankle; ft[2] = fz; o.footPitch[i] = fp; o.footYaw[i] = lerp(x * 0.18, (x === s ? s * 0.7 : s * 0.25), st);
-      const an2 = [ft[0], ft[1] + fp * 0.05, ft[2] - fp * 0.03]; ik(hj, an2, DIM.thigh, DIM.shin, [x * 0.22 + Math.sin(o.pelvisYaw) * 0.5, 0.1, 1], o.knee[i]); ft[0] = an2[0]; ft[1] = an2[1]; ft[2] = an2[2];
+      ft[0] = fx; ft[1] = fy + this.D.ankle; ft[2] = fz; o.footPitch[i] = fp; o.footYaw[i] = lerp(x * 0.18, (x === s ? s * 0.7 : s * 0.25), st);
+      const an2 = [ft[0], ft[1] + fp * 0.05, ft[2] - fp * 0.03]; ik(hj, an2, this.D.thigh, this.D.shin, (o.kpole[i] = [x * 0.2 + Math.sin(o.pelvisYaw) * 0.5, 0.1, 1]), o.knee[i]); ft[0] = an2[0]; ft[1] = an2[1]; ft[2] = an2[2];
     }
     o.phase = ph; o.stroke = keys && (swing || serve) ? (an.shot || 'serve') : null; o.mode = an.name;
     return o;

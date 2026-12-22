@@ -1,12 +1,14 @@
 // Stage: owns the three.js renderer, scene graph, lights, venue, characters, ball view, particles and camera rig.
 import * as THREE from 'three';
 import { gfxState, canvasTex } from './gfx.js';
-import { Garden, SUN, THEMES } from './toon/garden.js';
+import { Stadium, THEMES } from './real/stadium.js';
+import { skyLight, SUN_DIR as SUN } from './real/sky.js';
 import { Ball3D } from './toon/ball3d.js';
 import { Particles } from './ball.js';
 import { CameraRig } from './camera.js';
 import { createPlaceholderCharacter, PLACEHOLDER_LOOKS } from './placeholder_char.js';
 
+const NIGHT = new THREE.Vector3(-0.28, 0.94, 0.30).normalize();
 const hex3 = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 
 export class Stage {
@@ -14,21 +16,21 @@ export class Stage {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.NoToneMapping;
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     gfxState.maxAniso = Math.min(8, r.capabilities.getMaxAnisotropy());
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#9ccbf0');
     this.camera = new THREE.PerspectiveCamera(47, 16 / 9, 0.3, 900);
     this.rig = new CameraRig(this.camera);
 
-    this.hemi = new THREE.HemisphereLight(0xe6f3ff, 0xc9c2a4, 1.95); this.scene.add(this.hemi);
-    const sun = this.sun = new THREE.DirectionalLight(0xfff0d2, 2.25);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 0); this.scene.add(this.hemi);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff0dc, 3.1);
     sun.position.copy(SUN).multiplyScalar(70); sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera; sc.left = -27; sc.right = 27; sc.top = 27; sc.bottom = -27; sc.near = 15; sc.far = 190;
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 4.5; sun.shadow.blurSamples = 16; sun.shadow.intensity = 0.42;
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 4.5; sun.shadow.blurSamples = 16; sun.shadow.intensity = 0.9;
     this.scene.add(sun, sun.target);
 
     this.ball = new Ball3D(); this.scene.add(this.ball.group);
@@ -50,19 +52,25 @@ export class Stage {
     this.camera.aspect = w / h; this.rig.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
+  setLight(night) { this.night = !!night; if (this.venue) this._light(); }
+  _light() {                                                 // day: low sun; night: floodlights from the roof
+    const n = this.night, L = THEMES[this.surface] || THEMES.hard; if (this.env) this.env.dispose(); this.env = skyLight(this.renderer, L.court, n); this.scene.environment = this.env; this.scene.environmentIntensity = n ? 0.42 : 0.95; this.sun.color.set(n ? '#f2f6ff' : '#fff0dc'); this.sun.intensity = n ? 2.15 : 3.1; this.sun.position.copy(n ? NIGHT : SUN).multiplyScalar(70); this.sun.shadow.intensity = n ? 0.62 : 0.9; this.sun.shadow.radius = n ? 7 : 4.5; this.venue.setNight(n);
+  }
+
   setSurface(surface) {
     if (this.surface === surface && this.venue) return;
     if (this.venue) { this.scene.remove(this.venue.group); this.venue.dispose(); }
     this.surface = surface;
-    this.venue = new Garden(surface);
+    this.venue = new Stadium(surface);
     this.scene.add(this.venue.group);
     const L = THEMES[surface] || THEMES.hard;
     this.dustColor = hex3(L.dust);
-    this.hemi.groundColor.set(surface === 'clay' ? '#d9a284' : surface === 'grass' ? '#b4cf98' : '#b4c9cf');
+    this._light();
   }
 
   /** factory(look, opts) -> character; falls back to the placeholder if it throws. */
   setCharacters(factory, looks) {
+    const key = JSON.stringify(looks.map((l) => l && l.id)); if (key === this._looks && this.chars[0]) return; this._looks = key;
     for (let i = 0; i < 2; i++) {
       const old = this.chars[i];
       if (old) { this.charGroup.remove(old.object3d); try { old.dispose(); } catch (e) { /* ignore */ } }
@@ -74,6 +82,9 @@ export class Stage {
       this.chars[i] = ch;
     }
   }
+
+  /** resolves when the player models are loaded (or after `ms`, so that a bad connection cannot block the game) */
+  loaded(ms = 15000) { return Promise.race([Promise.all(this.chars.map((c) => c && c.ready)), new Promise((r) => setTimeout(r, ms))]); }
 
   onEvent(e, state) {
     const v = this.venue, fx = this.fx;

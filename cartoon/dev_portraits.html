@@ -1,0 +1,4 @@
+<!doctype html><html><head><meta charset="utf-8"><title>bake portraits</title><script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script></head><body style="margin:0;background:#cde"><script type="module">
+// Bakes the menu pictures (assets/athletes/face_<id>.webp). See tools/athletes/README.md
+import { makePortraits } from './src/view/real/portraits.js'; import { DEFAULT_LOOKS } from './src/view/real/athlete.js'; window.__ids = DEFAULT_LOOKS.map((l) => l.id); window.__out = await makePortraits(DEFAULT_LOOKS); for (const u of window.__out) { const i = new Image(); i.src = u; document.body.appendChild(i); } window.__ready = true;
+</script></body></html>

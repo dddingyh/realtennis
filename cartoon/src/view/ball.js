@@ -64,20 +64,20 @@ export class Particles {
   }
   /** sparks + puff when the racket meets the ball. */
   hitBurst(p, vel, power, quality) {
-    const n = 6 + Math.round(power * 12 + quality * 6);
+    const n = 3 + Math.round(power * 5 + quality * 3);
     const sp = 2.5 + power * 7;
     const L = Math.hypot(vel.x, vel.y, vel.z) || 1;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, e = (Math.random() - 0.3) * 1.5, s = sp * (0.4 + Math.random() * 0.9);
-      this.emit(p.x, p.y, p.z, Math.cos(a) * s * 0.7 + vel.x / L * s * 0.5, e * s * 0.7 + 1, Math.sin(a) * s * 0.7 + vel.z / L * s * 0.5, 0.07 + Math.random() * 0.06 + quality * 0.03, 0.3 + Math.random() * 0.25,
-        1, 0.95 - Math.random() * 0.25, 0.5 + quality * 0.3, 1, 5, 2.2);
+      this.emit(p.x, p.y, p.z, Math.cos(a) * s * 0.7 + vel.x / L * s * 0.5, e * s * 0.7 + 1, Math.sin(a) * s * 0.7 + vel.z / L * s * 0.5, 0.028 + Math.random() * 0.03, 0.22 + Math.random() * 0.25,
+        0.93, 0.98, 0.55, 0.7, 5, 3.2);
     }
-    this.emit(p.x, p.y, p.z, 0, 0.2, 0, 0.26 + power * 0.22, 0.12, 1, 1, 0.92, 0.7, 0, 4, 1.1);
+    this.emit(p.x, p.y, p.z, 0, 0.2, 0, 0.16 + power * 0.12, 0.08, 1, 1, 0.94, 0.30, 0, 4, 1.1);
   }
   dust(x, z, color, amount, speed) {
     for (let i = 0; i < amount; i++) {
       const a = Math.random() * 6.283, s = (0.4 + Math.random() * 1.6) * (0.5 + speed * 0.04);
-      this.emit(x, 0.03, z, Math.cos(a) * s, 0.6 + Math.random() * 1.1, Math.sin(a) * s, 0.12 + Math.random() * 0.14, 0.45 + Math.random() * 0.5, color[0], color[1], color[2], 0.8, 2.5, 3.5, 1.8);
+      this.emit(x, 0.03, z, Math.cos(a) * s, 0.6 + Math.random() * 1.1, Math.sin(a) * s, 0.07 + Math.random() * 0.10, 0.35 + Math.random() * 0.4, color[0], color[1], color[2], 0.32, 2.5, 3.5, 1.8);
     }
   }
   confetti(x, y, z, n = 30) {

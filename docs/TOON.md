@@ -1,3 +1,5 @@
+> Superseded by docs/ATHLETE.md: the cartoon look was replaced. Kept for the notes on ball spin display and serve.
+
 # 3D-cartoon view (`cartoon/src/view/toon/`)
 
 Seaside garden club in a soft 3D-animation style: no outlines, wrapped light, warm shade, rim light. Original design, all procedural.

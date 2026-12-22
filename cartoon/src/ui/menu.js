@@ -17,7 +17,7 @@ export const FORMATS = [
   { id: 'bo3', name: '三盘两胜短盘', desc: '每盘先赢4局，无占先', format: { sets: 3, gamesPerSet: 4, tiebreak: true, shortGames: true } },
 ];
 export const DEFAULTS = {
-  style: 'baseliner', level: 0.5, surface: 'hard', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', swingStyle: 'casual', hand: 'R', offset: 0,
+  style: 'baseliner', level: 0.5, surface: 'hard', light: 'day', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', swingStyle: 'casual', hand: 'R', offset: 0,
   look0: 0, look1: 1, sound: true, timing: false, landing: true, speech: false,
 };
 const KEY = 'cartoon-tennis-settings-v1';
@@ -51,7 +51,7 @@ export function createMenu(root, opts) {
   root.innerHTML = '';
   const card = el('div', 'menu-card');
   card.innerHTML = `
-    <header class="mhead"><div class="logo"><b>卡通网球</b><small>ARCADE TENNIS</small></div>
+    <header class="mhead"><div class="logo"><b>网球公开赛</b><small>HARBOR OPEN</small></div>
       <div class="tagline">手机：往哪挥打哪 · 键盘：早按拉斜线，晚按推直线</div>
       <a class="pixel-link" href="../index.html">← 像素复古版</a></header>
     <div class="mgrid"><section class="mcol" id="colL"></section><section class="mcol" id="colR"></section></div>
@@ -93,8 +93,8 @@ export function createMenu(root, opts) {
   });
   sStyle.appendChild(grid);
   const sLvl = section(L, '难度'); seg(sLvl, LEVELS.map((l) => ({ id: l.v, name: l.name })), 'level', { num: true });
-  const row1 = el('div', 'two'); L.appendChild(row1);
-  const sSurf = section(row1, '场地'); seg(sSurf, SURFACE_LIST, 'surface');
+  const row1 = el('div', 'two three'); L.appendChild(row1);
+  const sSurf = section(row1, '场地'); seg(sSurf, SURFACE_LIST, 'surface'); seg(section(row1, '灯光'), [{ id: 'day', name: '日场' }, { id: 'night', name: '夜场' }], 'light');
   const sFmt = section(row1, '赛制'); const fw = seg(sFmt, FORMATS, 'format');
   fw.querySelectorAll('.segb').forEach((b, i) => { b.title = FORMATS[i].desc; });
   const sSpd = section(L, '比赛速度', 'hvSpeed'); slider(sSpd, 'speed', 0.7, 1.0, 0.05, (v) => `${v.toFixed(2)}x`);

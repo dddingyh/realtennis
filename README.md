@@ -50,9 +50,9 @@ node tests/e2e.mjs
 
 `e2e.mjs` 需要本机已安装 Playwright 和 Chromium。
 
-## 3D 卡通版（`cartoon/`）
+## 3D 版（`cartoon/`）
 
-仓库里还有一个 3D 卡通风格的版本，入口是 `cartoon/index.html`，像素版菜单里也有链接。它专为“手机当球拍”设计：
+仓库里还有一个 3D 写实版本，入口是 `cartoon/index.html`，像素版菜单里也有链接。它专为“手机当球拍”设计：
 
 - **挥拍时机决定左右方向**：早挥 = 把球拉向身体另一侧，晚挥 = 推出去（右手正手：早 → 左，晚 → 右；反手相反）。球周围有一个收缩的时机圈，每次击球后提示“早 / 准 / 晚”和偏差毫秒数。
 - **自动跑位**，正反手自动选择；挥拍轨迹决定击球方式（向上 = 上旋，水平快挥 = 平击，向下 = 切削，陡直向上 = 挑高球；网前自动变成截击和扣杀）。
@@ -61,17 +61,17 @@ node tests/e2e.mjs
 - **AI 对手**有四种风格（底线相持、压迫进攻、上网型、变化型）和可调难度，遵守和玩家相同的规则。
 - 键盘也能玩：空格 / `J` 上旋，`K` 平击，`L` 切削，`I` 挑高球。
 
-手机手柄的说明见 [docs/ARCADE_CONTROLLER.md](docs/ARCADE_CONTROLLER.md)，模块接口约定见 [docs/ARCADE.md](docs/ARCADE.md)。卡通版的测试：
+手机手柄的说明见 [docs/ARCADE_CONTROLLER.md](docs/ARCADE_CONTROLLER.md)，模块接口约定见 [docs/ARCADE.md](docs/ARCADE.md)。3D 版的测试：
 
 ```bash
 for t in tests/arcade_core.mjs tests/arcade_match.mjs tests/arcade_compete.mjs tests/arcade_ctl.test.mjs; do node "$t" || echo "FAIL $t"; done
 ```
 
-卡通版使用 three.js r170（MIT，已放在 `vendor/three/`），需要浏览器支持 WebGL。
+3D 版使用 three.js r170（MIT，已放在 `vendor/three/`），需要浏览器支持 WebGL。
 
-## 画面（`cartoon/src/view/toon/`）
+## 画面（`cartoon/src/view/real/`）
 
-海边花园球场，3D 动画片风格，全部原创、程序生成。球带真实缝线和转动：橙色拖尾 = 上旋，蓝色 = 下旋 / 切削。动作预览：`cartoon/dev_hero.html?mode=sheet&stroke=fh_topspin&view=side`。说明见 `docs/TOON.md`。
+写实中心球场：硬地 / 红土 / 草地，日场 / 夜场可选。运动员使用真实人体网格和骨骼（基础网格来自 MakeHuman，CC0 公有领域），球衣、头发、球场和动作为本项目制作，赛事名、赞助商和球员名均为虚构。球带真实缝线和转动：橙色拖尾 = 上旋，蓝色 = 下旋 / 切削。动作预览：`cartoon/dev_athlete.html?mode=sheet&stroke=fh_topspin`。说明见 [docs/ATHLETE.md](docs/ATHLETE.md)。
 
 ## 物理实验室（引擎 v2，`cartoon/lab.html`）
 
@@ -85,7 +85,7 @@ for t in tests/arcade_core.mjs tests/arcade_match.mjs tests/arcade_compete.mjs t
 - **策略**：对着又快又重的来球强行变线失误率更高；斜线相持、找机会变线、调动对手再打空当都更划算。
 - 叠加显示：来球预测轨迹、击球点、瞄准扇面（现在挥 / 早晚 100 ms 挥会落在哪里）、上一拍实际弧线与发射直线的对比、落点小地图。
 - 模式：对打 AI / 发球机 / 击球演示；右侧滑块可实时调夸张程度和手感，“复制 JSON”可以把参数发出来。
-- 键盘或手机都能玩（页面右上角“启用手机连接”）。卡通版也可以用 `cartoon/index.html?engine=v2` 换成新引擎。
+- 键盘或手机都能玩（页面右上角“启用手机连接”）。3D 版也可以用 `cartoon/index.html?engine=v2` 换成新引擎。
 
 测试：
 
@@ -100,7 +100,7 @@ for t in tests/engine_physics.mjs tests/engine_shot.mjs tests/engine_move.mjs te
 以及“准确率测试”：按提示依次做上旋、平击、切削、挑高、正手、反手，最后得到一张识别对照表，可以一键复制 JSON 发回来调阈值。
 手机端在这个页面里会显示“姿态串流中”和“重置方向”按钮（手机没有指南针参考，朝向会慢慢漂，用这个按钮校正）。
 
-## 发球（卡通版，新）
+## 发球（3D 版，新）
 
 抬一下手机（或点手机屏幕上的大“抛球”区域）把球抛起，再挥一下击球；越接近最高点击球越快，早一点晚一点只是变慢。
 不挥的话球会被接住重新抛，不算失误。
