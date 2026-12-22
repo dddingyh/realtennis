@@ -10,6 +10,15 @@ export const TUNE = [
   { k: 'sideScale', n: '侧旋量', min: 0, max: 3, step: 0.05, def: 1.0 },
   { k: 'spinScale', n: '总旋转量', min: 0, max: 3, step: 0.05, def: 1.0 },
   { k: 'ballSpeedScale', n: '球速倍率', min: 0.5, max: 1.6, step: 0.02, def: 1.0 },
+  { g: '手感 (真人)' },
+  { k: 'AIM_ASSIST', n: '方向辅助', min: 0, max: 1, step: 0.05, def: 0.9 },
+  { k: 'AIM_LIMIT', n: '落点最宽 m', min: 2.4, max: 4, step: 0.05, def: 3.45 },
+  { k: 'T_FULL_PHONE', n: '手机满偏窗', min: 0.08, max: 0.3, step: 0.005, def: 0.165 },
+  { k: 'SCATTER', n: '落点散布', min: 0, max: 0.8, step: 0.02, def: 0.22 },
+  { k: 'RISK_P', n: '重击风险', min: 0, max: 1, step: 0.05, def: 0.6 },
+  { k: 'SAVE_REACH', n: '救球距离 m', min: 0, max: 1.5, step: 0.05, def: 0.65 },
+  { k: 'SAVE_STAGGER', n: '救球失衡 秒', min: 0, max: 2, step: 0.05, def: 1.1 },
+  { k: 'HOLD_RATE', n: '击球慢放', min: 0.15, max: 1, step: 0.05, def: 0.3 },
   { g: '时机窗口 (秒)' },
   { k: 'T_PERFECT', n: '完美窗', min: 0.01, max: 0.12, step: 0.005, def: 0.05 },
   { k: 'T_FULL_EARLY', n: '满偏窗(早)', min: 0.06, max: 0.4, step: 0.005, def: 0.2 },
@@ -78,13 +87,14 @@ export function renderReadout(el, whoEl, ro, names) {
     ['弹起高度', fmt(pick(s.bounceApex, m.bounceApex), 2, ' m')],
     ['方向变化', fmt(s.dirChange, 0, '°')],
     ['质量', fmt(s.quality, 2), s.quality == null ? '' : s.quality > 0.7 ? 'good' : s.quality < 0.4 ? 'bad' : 'warn'],
+    ['救球', s.save ? '勉强救回' : '—', s.save ? 'warn' : ''],
     ['失误', s.mishit || '无', s.mishit ? 'bad' : ''],
   ];
   el.innerHTML = rows.map(([k, v, c2]) => `<span class="k">${k}</span><span class="v ${c2 || ''}">${v}</span>`).join('');
 }
 
 export function renderStats(el, o) {
-  const rows = [['回合拍数', o.shots], ['制胜球', o.winners], ['失误', o.errors], ['挥空', o.whiffs], ['比分', o.score || '—'], ['引擎', o.engine]];
+  const rows = [['回合拍数', o.shots], ['制胜球', o.winners], ['失误', o.errors], ['挥空', o.whiffs], ['你的进界率', o.inRate], ['出界 / 下网', o.outNet], ['救球', o.saves], ['挥拍节奏', o.rhythm], ['比分', o.score || '—'], ['引擎', o.engine]];
   el.innerHTML = rows.map(([k, v]) => `<span class="k">${k}</span><span class="v">${v}</span>`).join('');
 }
 

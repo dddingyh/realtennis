@@ -40,6 +40,7 @@ export function playBall(sim, rng, ball, intentMs, pm = PLAYER, sw = {}) {
     }
     sim.step(H / ts); rt += H / ts;
     for (const e of sim.drainEvents()) {
+      if (pm.onEvent) pm.onEvent(e);
       if (e.type === 'hit' && e.by === 0) out.hit = e;
       else if (e.type === 'whiff' && e.by === 0) out.whiff = e.reason;
       else if (out.hit && e.type === 'net' && !e.cord) out.net = true;

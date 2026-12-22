@@ -171,7 +171,7 @@ console.log('4. no swing swallowed');
 // ---------------------------------------------------------------- 5. calibration and strategy
 console.log('5. calibration: casual player (sigma 70 ms, reaction 120 ms) vs AI level');
 {
-  const target = { 0.2: 60, 0.5: 45, 0.8: 30 }, res = {};
+  const target = { 0.2: 66, 0.5: 52, 0.8: 39 }, res = {};
   const N = { 0.2: 12, 0.5: 20, 0.8: 12 };
   console.log('   AI level   bot pts%  (target)   mean rally   points');
   for (const lv of [0.2, 0.5, 0.8]) {

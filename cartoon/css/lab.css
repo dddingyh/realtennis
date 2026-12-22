@@ -43,3 +43,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:16px;margin:0}
 #qr[width="10"]{display:none}
 .chip{display:inline-block;padding:0 6px;border-radius:8px;background:#243142;margin-right:4px}
 @media (max-width:1000px){#miniWrap{display:none}.col{width:230px}}
+
+#cue{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:5;text-align:center;pointer-events:none;display:none;text-shadow:0 2px 8px #000c}
+#cue.show{display:block}
+#cueBig{font-size:54px;font-weight:800;line-height:1.1;letter-spacing:.06em}
+#cueSub{font-size:18px;margin-top:2px}
+#cue.good #cueBig,#cue.good #cueSub{color:var(--good)}#cue.bad #cueBig,#cue.bad #cueSub{color:var(--warn)}
+.res{margin-top:6px;padding:6px 8px;border-radius:6px;background:#0d131a}
+.res b{color:var(--acc)}

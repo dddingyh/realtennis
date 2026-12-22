@@ -104,7 +104,7 @@ export const Z_BACK = 13.7, Z_FRONT = 11.0, MARGIN_MIN = 0.12;       // preferre
 export const PACE_PEN_FH = 0.014, PACE_PEN_BH = 0.011;               // quality loss per m/s of incoming speed above 22 (bh steadier)
 export const FH_POWER = 1.04, BH_POWER = 0.97, TX_MAX = 7.5;
 
-export const VOLLEY_SCATTER = 2.0;                                    // volleys keep their risk when the global scatter is low
+export const VOLLEY_SCATTER = 2.6;                                    // volleys keep their risk when the global scatter is low
 export const RECOVER_SPEED = 0.75;                                     // recovery run speed (share of VMAX)
 export const BACKRUN = 0.62;                                         // speed factor when running straight away from the net (lobs!)
 export const LOCK_TIME = 0.45;                                       // side is locked this long before contact
@@ -127,7 +127,7 @@ export const SAVE_REACH = 0.65, SAVE_Q = 0.28, SAVE_DASH = 1.1;      // extra re
 export const SAVE_STAGGER = 1.1;                                   // s off balance after the worst save (cannot recover yet): the open court is the price
 export const CHANCE_PACE = 0.12;                                    // extra pace when a weak ball is attacked with a firm swing
 // -- risk for humans: the assist keeps ordinary balls in, but hitting very hard while not set up is a gamble
-export const RISK_POWER = 0.72, RISK_GAIN = 5.5;
+export const RISK_POWER = 0.72, HUMAN_TRUNC = 1.7, RISK_P = 0.6;                     // over-hit chance at full power with a bad contact
 
 export const DEFAULTS = {};
 for (const k of ['LIFT_GAIN', 'KICK_GAIN', 'SKID_GAIN', 'SIDE_KICK', 'SIDE_SCALE', 'SPIN_SCALE', 'BALL_SPEED_SCALE']) {

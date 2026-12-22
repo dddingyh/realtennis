@@ -36,6 +36,7 @@ export class ArcadeSim2 {
     this.timeScale = opts.timeScale ?? this.K.timeScale ?? 0.8;
     this.seed = opts.seed ?? 1;
     this.rng = new RNG(this.seed);
+    this._rngH = { gauss: (mu, sd) => mu + sd * clamp(this.rng.gauss(0, 1), -this.K.HUMAN_TRUNC, this.K.HUMAN_TRUNC) };      // humans: no freak misses
     this.timing = { ...this.K.TIMING, ...(opts.timing || {}) };
     this.time = 0;
     this.paused = false;
@@ -80,7 +81,7 @@ export class ArcadeSim2 {
       pos: { x: 0, z: facing * this.K.BASE_Z }, vel: { x: 0, z: 0 }, y: 0, vy: 0,
       zone: 'base', wantNet: false, deep: false, stamina: 1, set: 1,
       lagMs: c.lagMs !== undefined ? clamp(c.lagMs, 0, 200) : (c.remote ? 90 : 0), lagInit: c.lagMs !== undefined || !!c.remote,
-      biasOn: !!c.remote, biasMs: c.biasMs !== undefined ? c.biasMs : (c.remote ? this.K.BIAS0 : 0), biasN: c.biasMs !== undefined ? 12 : 0, preUntil: -9, holdLeft: 0,
+      biasOn: !!c.remote, biasMs: c.biasMs !== undefined ? c.biasMs : (c.remote ? this.K.BIAS0 : 0), biasN: c.biasMs !== undefined ? 12 : 0, preUntil: -9, preAt: -9, holdLeft: 0,
       plan: null, recover: { x: 0, z: facing * this.K.BASE_Z }, reactUntil: 0, splitUntil: 0,
       sw: null, cooldown: 0, walkTo: null, hold: null, acc: { x: 0, z: 0 }, fhBias: c.fhBias ?? 1, aggr: c.aggr ?? undefined, pred: null,
       reaction: this.K.HUMAN_REACTION, perceive: 0.25,
@@ -137,9 +138,13 @@ export class ArcadeSim2 {
   /** The phone has seen the beginning of a swing (~100 ms before its peak): the player gets ready, and time slows down if the ball is already there. */
   swingPre(i) {
     const p = this.P[i]; if (this.paused || !p) return false;
-    p.preUntil = this._rt + 0.28;
+    p.preUntil = this._rt + 0.28; p.preAt = this._rt;
     this.emit({ type: 'swingpre', by: i });
     return true;
+  }
+  /** The swing on record was probably the backswing and the phone has since announced another one: wait for it (a deliberately late stroke arrives after tHit). */
+  _strokeComing(p, pl) {
+    return p.preAt > pl.swingRt + 0.02 && this._rt < p.preUntil && this.time < pl.tContact + this._biasSim(p) + this.K.REMOTE.T_MISS_LATE;
   }
   _holdRate(realDt) {
     for (const p of this.P) {
@@ -275,7 +280,7 @@ export class ArcadeSim2 {
     const src = o.source || 'keyboard';
     const age = clamp((o.ageMs || 0) / 1000, 0, 0.6) * this.timeScale;
     const ts = this._rt - this._heldAt < 1 ? this._simAt(this._rt - clamp((o.ageMs || 0) / 1000, 0, 0.6)) : this.time - age;
-    if (src === 'remote' && !p.lagInit) { p.lagInit = true; p.lagMs = 90; p.biasOn = true; p.biasMs = this.K.BIAS0; }      // first phone swing: assume a typical latency
+    if (src === 'remote' && !p.lagInit) { p.lagInit = true; p.lagMs = 90; if (!p.biasOn) { p.biasOn = true; p.biasMs = this.K.BIAS0; } }      // first phone swing: assume a typical latency
     const lagUsed = this._lagSim(p);                                              // judged with the estimate known BEFORE this swing
     this._noteLag(p, src, o.ageMs || 0);
     this._lagUsed = lagUsed;
@@ -303,7 +308,7 @@ export class ArcadeSim2 {
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
     const wait = src === 'remote' && t < -0.16 ? this._biasSim(p) + 0.06 : 0;
-    plan.tHit = plan.tContact + wait;
+    plan.tHit = plan.tContact + wait; plan.swingRt = wait ? this._rt : Infinity;
     const tr = Math.max(this.time, plan.tHit);
     // The character starts to swing NOW (time-warped so the racket meets the ball at tr): wind-up shown from the moment the swing arrives.
     p.sw = { tr, kind, shot: kind === 'volley' || kind === 'smash' ? kind : req, side: plan.side, dpre: clamp(tr - this.time + 0.1, 0.1, 0.9), done: false, whiff: false, t0: redo && p.sw ? p.sw.t0 : this.time };
@@ -421,7 +426,7 @@ export class ArcadeSim2 {
       if (pl) {
         if (!pl.sideLocked && this.time >= pl.tContact - this.K.LOCK_TIME) { pl.sideLocked = true; pl.pub.sideLocked = true; }
         if (!pl.snap && this.time >= pl.tContact) this._snapPlan(p);
-        if (pl.swing && !pl.resolved && this.time >= (pl.tHit ?? pl.tContact) - 1e-9) this._resolve(p);
+        if (pl.swing && !pl.resolved && this.time >= (pl.tHit ?? pl.tContact) - 1e-9 && !this._strokeComing(p, pl)) this._resolve(p);
         else if (!pl.swing && this.time > pl.tContact + Math.max(0.32, p.biasOn ? this._biasSim(p) + this.K.REMOTE.T_MISS_LATE : 0)) { if (pl.tooEarly) this._airSwing(p, pl.tooEarly, 'early'); pl.expired = true; p.plan = null; p.recover = this._home(p); }
       }
     }
@@ -1068,6 +1073,17 @@ export class ArcadeSim2 {
     const y = u <= k ? u : k + (1 - k) * Math.tanh((u - k) / (1 - k));
     return lerp(x, (x < 0 ? -1 : 1) * y * L, K.AIM_ASSIST);
   }
+  /** Hitting very hard while badly timed: sometimes the ball sails a little past the line the player was aiming at - never to the other side. */
+  _overhit(sol, tx, tz, g) {
+    if (g <= 0 || !this.rng.chance(this.K.RISK_P * g)) return sol;
+    const o = { ...sol }, over = this.rng.range(0.25, 1.1);
+    if (Math.abs(tx) > 1.3 && Math.abs(sol.hz) > 0.3) {
+      const a = -Math.sign(tx) * (COURT.singlesHalfWidth - Math.abs(tx) + over) / (sol.hz * sol.D), c = Math.cos(a), s = Math.sin(a);
+      o.hx = sol.hx * c - sol.hz * s; o.hz = sol.hx * s + sol.hz * c;
+    } else if (sol.fixedEl) o.speed = sol.speed + (HALF - Math.abs(tz) + over) / sol.slope;
+    else o.el = sol.el + (HALF - Math.abs(tz) + over) / sol.slope;
+    return o;
+  }
   _unassist(x) {
     if (Math.abs(x) >= Math.abs(this._assist(this.K.TX_MAX))) return Math.sign(x) * this.K.TX_MAX;
     let lo = 0, hi = this.K.TX_MAX; const ax = Math.abs(x);
@@ -1226,13 +1242,13 @@ export class ArcadeSim2 {
     // threading a passing shot past a set net player is hard (lobs are the answer); a net player caught in transit is not a problem
     const oppP = this.P[1 - p.i];
     const netPres = (kind !== 'lob' && (oppP.zone === 'net' || (oppP.zone === 'toNet' && Math.abs(oppP.pos.z) < 7.5))) ? 1 + K.NET_PRESSURE * Math.pow(oppP.set, 2) : 1;
-    const gamble = p.human && kind !== 'lob' ? 1 + K.RISK_GAIN * clamp((power - K.RISK_POWER) / (1 - K.RISK_POWER), 0, 1) * clamp((0.75 - q) / 0.45, 0, 1) : 1;
-    const pw = (0.72 + 0.56 * power) * netPres * dirK * K.SCATTER * gamble;
+    const gamble = p.human && !save && (kind !== 'lob') ? clamp((power - K.RISK_POWER) / (1 - K.RISK_POWER), 0, 1) * clamp((0.75 - q) / 0.45, 0, 1) : 0;
+    const pw = (0.72 + 0.56 * power) * netPres * dirK * K.SCATTER;
     const kScale = kind === 'smash' ? 1.15 : kind === 'volley' ? (0.5 + 3.2 * (1 - setv)) * K.VOLLEY_SCATTER : kind === 'lob' ? 0.9 : 1;
     const sd = (0.16 + 1.9 * Math.pow(1 - q, 1.3)) * pw * (1 + 0.45 * edge) * kScale + (label === 'wide' ? 0.9 * uW : 0);
     const sl = (0.2 + 2.2 * Math.pow(1 - q, 1.3)) * pw * (1 + 1.5 * edge) * kScale + (label === 'wide' ? 0.7 * uW : 0);
     const sCl = (0.06 + 0.6 * Math.pow(1 - q, 1.2)) * pw * kScale + (label === 'wide' ? 0.2 * uW : 0);
-    const sc = save ? scatterLaunch(sol, 0.35 + 0.35 * sev, 0.4 + 0.4 * sev, this.rng, 0) : scatterLaunch(sol, sd, sl, this.rng, sCl);
+    const sc = save ? scatterLaunch(sol, 0.35 + 0.35 * sev, 0.4 + 0.4 * sev, this.rng, 0) : scatterLaunch(this._overhit(sol, tx, tz, gamble), sd, sl, p.human && kind !== 'volley' ? this._rngH : this.rng, sCl);
     // ---- apply to the ball
     const b = this.b;
     b.pos.x = B.pos.x; b.pos.y = Math.max(0.06, B.pos.y); b.pos.z = B.pos.z;

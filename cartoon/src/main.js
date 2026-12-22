@@ -1,6 +1,7 @@
 // App shell: renderer/stage boot, menu -> match -> end flow, sim/keyboard/phone/characters/audio wiring.
 import { Sfx } from '../../src/audio/sfx.js';
 import { createRemoteHost, drawQR } from '../../src/net/host.js';
+import { applyRhythm, keepRhythm } from './input/rhythm.js';
 import { Stage } from './view/scene.js';
 import { PLACEHOLDER_LOOKS, createPlaceholderCharacter } from './view/placeholder_char.js';
 import { createMenu, loadSettings, saveSettings, FORMATS, STYLES } from './ui/menu.js';
@@ -107,6 +108,7 @@ async function startMatch(settings) {
   hud.setNames(names); hud.clearFx(); hud.setSoundIcon(settings.sound); hud.setPhone(settings.control === 'phone' ? phoneState : null);
   if (mods.attachKeyboard) { try { detachKb = mods.attachKeyboard(sim, humanIdx); kbHandle = detachKb; } catch (e) { console.warn('keyboard attach failed', e); } }
   if (settings.control === 'phone') {
+    applyRhythm(sim, humanIdx);
     await ensureHost();
     if (mods.RemoteAdapter && host) { try { remote = new mods.RemoteAdapter(sim, humanIdx, host, { timingOffsetMs: settings.offset }); } catch (e) { console.warn('RemoteAdapter failed', e); } }
   }
@@ -248,6 +250,7 @@ function frame(now) {
     }
     const state = sim.state;
     if (events && events.length) dispatch(events, state);
+    if (remote && events && events.some((e) => e.type === 'hit' && e.by === humanIdx && !e.serve)) keepRhythm(sim, humanIdx);
     if (remote) { try { remote.notify(events || [], state); } catch (e) { /* phone link problems must not stop the game */ } }
     stage.update(sim.paused ? 0 : dt, state, humanIdx);
     if (mode === 'playing') {

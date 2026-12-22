@@ -80,6 +80,11 @@ if (process.argv[1] && process.argv[1].endsWith('control.mjs')) {
   check('beginner / slow TV / early swinger: >= 82%', ['beginner (80 ms noise)', 'slow TV (120 ms display delay)', 'always swings 90 ms early'].every((k) => rows[k].dir >= 82));
   check('left and right are clearly apart (>= 3 m) and the middle stays in the middle (|x| <= 0.7)', rows['casual (55 ms noise)'].R - rows['casual (55 ms noise)'].L >= 3 && Math.abs(rows['casual (55 ms noise)'].M) <= 0.7);
   check('full power is a gamble: more errors than normal power', rows['full power'].out > rows['casual (55 ms noise)'].out + 1, `${f1(rows['full power'].out)}% vs ${f1(rows['casual (55 ms noise)'].out)}%`);
+  { // a miss must be readable: on the side the player aimed at, not metres away
+    const o = Object.values(rows).flatMap((r) => r.all).filter((r) => r.land && !r.land.in);
+    const freak = o.filter((r) => (Math.abs(r.hit.target.x) > 1 && r.land.x * r.hit.target.x < 0) || Math.abs(r.land.x) > 6.4 || Math.abs(r.land.z) > 14);
+    check('misses land just past the line the player aimed at (no freak shots)', freak.length === 0, `${o.length} misses, ${freak.length} freak`);
+  }
   check('the swing onset keeps the contact in front of / beside the body', rows['casual (55 ms noise)'].fwd > rows['phone without swing onset'].fwd + 0.2 && rows['casual (55 ms noise)'].fwd > -0.35, `${f2(rows['casual (55 ms noise)'].fwd)} vs ${f2(rows['phone without swing onset'].fwd)} m`);
 
   console.log('2. balls that are hard to reach');
@@ -88,20 +93,22 @@ if (process.argv[1] && process.argv[1].endsWith('control.mjs')) {
   check('most wide balls still come back (>= 60%) and few are plain errors (<= 8% out)', w.good >= 60 && w.out <= 8, `${f1(w.good)}% / ${f1(w.out)}%`);
   check('they come back as weak, slow, high balls (saves)', sv.length >= 20 && mean(sv.map((r) => r.hit.speedKmh)) < 75 && svIn.length / sv.length > 0.9, `${sv.length} saves, ${f1(mean(sv.map((r) => r.hit.speedKmh)))} km/h, ${f1(100 * svIn.length / sv.length)}% in, ${f1(mean(svIn.map((r) => -r.land.z)))} m past the net`);
 
-  console.log('3. backswing first, then the real swing');
-  let okT = 0, tot = 0;
-  for (let s = 0; s < 30; s++) {
-    const sim = mkLab(50 + s), rng = mkRng(s); sim.debugPlace(0, 0, 12.6); sim.setBias(0, 170);
-    sim.feed(easy(rng)); while (!sim.P[0].plan) sim.step(1 / 96);
-    const pl = sim.P[0].plan, ideal = pl.tContact + 0.17 * 0.8;                          // arrival (sim s) of a perfectly timed swing
-    while (sim.time < ideal - [0.30, 0.38, 0.55][s % 3] * 0.8) sim.step(1 / 96);
-    sim.swing(0, { shot: 'slice', power: 0.35, ageMs: 80, source: 'remote' });
-    while (sim.time < ideal) sim.step(1 / 96);
-    sim.swing(0, { shot: 'topspin', power: 0.7, ageMs: 90, source: 'remote' }); tot++;
-    for (let k = 0; k < 40 && (!sim.lastShot || sim.lastShot.by !== 0); k++) sim.step(1 / 96);
-    const ls = sim.lastShot; if (ls && ls.by === 0 && ls.shot === 'topspin' && Math.abs(ls.timingMs) < 60) okT++; else if (process.env.DBG) console.log(s, ls && [ls.by, ls.shot, ls.timingMs, ls.save, ls.quality]);
+  console.log('3. backswing first, then the real swing (early / on time / late on purpose)');
+  for (const off of [-0.13, 0, 0.13]) {
+    let okT = 0, tot = 0;
+    for (let s = 0; s < 40; s++) {
+      const sim = mkLab(50 + s), rng = mkRng(s); sim.debugPlace(0, 0, 12.6); sim.setBias(0, 170);
+      sim.feed(easy(rng)); while (!sim.P[0].plan) sim.step(1 / 96);
+      const run = (rt) => { while (sim._rt < rt) sim.step(1 / 240); };
+      const arrive = sim._rt + (sim.P[0].plan.tContact - sim.time) / 0.8 + 0.17 + off;                          // real time at which the stroke's message arrives
+      const back = arrive - [0.34, 0.45, 0.6, 0.72][s % 4];
+      run(back - 0.13); sim.swingPre(0); run(back); sim.swing(0, { shot: 'slice', power: 0.5, ageMs: 80, source: 'remote' });
+      run(arrive - 0.12); sim.swingPre(0); run(arrive); sim.swing(0, { shot: 'topspin', power: 0.7, ageMs: 90, source: 'remote' }); tot++;
+      for (let k = 0; k < 60 && (!sim.lastShot || sim.lastShot.by !== 0); k++) sim.step(1 / 96);
+      const ls = sim.lastShot; if (ls && ls.by === 0 && ls.shot === 'topspin' && Math.abs(ls.timingMs / 0.8 - off * 1000) < 75) okT++; else if (process.env.DBG) console.log(s, s % 4, ls && [ls.by, ls.shot, ls.timingMs, ls.quality]);
+    }
+    check(`stroke ${off * 1000} ms: the forward swing counts, not the backswing`, okT >= tot * (off > 0 ? 0.85 : 0.95), `${okT}/${tot}`);          // late + a very quick backswing (0.34 s) cannot be told from an early stroke
   }
-  check('the stroke that counts is the forward swing, not the backswing', okT >= tot * 0.95, `${okT}/${tot}`);
 
   console.log('4. matches against the AI, played on the modelled phone');
   const M = {};

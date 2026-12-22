@@ -2,6 +2,8 @@
 import { createLabScene, colOf } from './scene.js';
 import { TUNE, buildTuning, buildOverlays, renderReadout, renderStats, drawMini, miniLegend, shotCN } from './panels.js';
 import { attachKeyboard } from '../input/keyboard.js';
+import { loadRhythm, saveRhythm, clearRhythm, applyRhythm, keepRhythm } from '../input/rhythm.js';
+import { Drill, WANT_CN } from './drill.js';
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -23,7 +25,7 @@ for (const k of ['mode', 'surface', 'cam']) if (Q.get(k)) cfg[k] = Q.get(k);
 if (Q.get('style')) cfg.aiStyle = Q.get('style');
 if (Q.get('level')) cfg.aiLevel = +Q.get('level');
 const saveCfg = () => store.set('settings', cfg);
-let tuningVals = store.get('tuning', {});
+let tuningVals = store.get('tuning2', {});            // 'tuning2': sliders saved for the engine before the control pass no longer fit
 
 // ------------------------------------------------------------------ engine
 const E = { v2: null, v1: null, name: '?', Cls: null };
@@ -37,7 +39,8 @@ const scene = createLabScene($('gl'));
 scene.overlays.predict = cfg.ov.predict; Object.assign(scene.overlays, cfg.ov);
 let sim = null, detachKb = null, host = null, remote = null, phoneState = null;
 let tuneUI = null, ro = null, rec = null, histN = cfg.demo.histN;
-const landings = [], stats = { whiffs: 0 };
+const landings = [], stats = { whiffs: 0, hits: 0, in: 0, out: 0, net: 0, saves: 0, open: false };
+const drill = new Drill();
 let slow = false, frameN = 0, feedTimer = 1, feedCount = 0, altSide = 1, demoSwung = false, sweepI = 2, lastActivity = 0;
 let swingDemoOff = 0, toastT = 0;
 let lastFan = null, lastPred = null, lastHintSide = null;
@@ -55,7 +58,7 @@ function applyTuning(partial) {
 function newSim() {
   const base = {
     surface: cfg.surface, timeScale: tuningVals.timeScale ?? 0.8, seed: (Math.random() * 1e9) | 0, format: { sets: 1, gamesPerSet: 6, tiebreak: true },
-    players: [{ human: true, hand: 'R', name: '你', remote: !!host }, { human: false, hand: 'R', name: 'AI', ai: { level: cfg.mode === 'rally' ? cfg.aiLevel : 0.2, style: cfg.aiStyle } }],
+    players: [{ human: true, hand: 'R', name: '你', remote: !!host }, { human: cfg.mode === 'drill', hand: 'R', name: 'AI', ai: { level: cfg.mode === 'rally' ? cfg.aiLevel : 0.2, style: cfg.aiStyle } }],
   };
   let s = null, name = 'v1';
   if (E.v2) { try { s = new E.v2({ ...base, tuning: { ...tuningVals } }); name = 'v2'; } catch (e) { console.warn('[lab] v2 constructor failed, falling back to v1', e); s = null; } }
@@ -66,9 +69,10 @@ function newSim() {
   if (remote) { try { remote.destroy(); } catch (e) { /* */ } remote = null; }
   sim = s;
   detachKb = attachKeyboard(sim, 0);
-  if (host) attachRemote();
+  if (host) { attachRemote(); applyRhythm(sim, 0); }
   applyTuning(tuningVals);
-  rec = null; ro = null; landings.length = 0; feedTimer = 1; demoSwung = false; stats.whiffs = 0;
+  drill.kind = null; hideCue();
+  rec = null; ro = null; landings.length = 0; feedTimer = 1; demoSwung = false; Object.assign(stats, { whiffs: 0, hits: 0, in: 0, out: 0, net: 0, saves: 0, open: false });
   scene.clearTrajectories(); scene.resetTrail();
   if (Q.get('autostart') === '0') sim.pause(true);
   const tag = $('engineTag'); tag.textContent = name === 'v2' ? '引擎 v2' : '引擎 v1 (无 v2 扩展)'; tag.classList.toggle('v1', name === 'v1');
@@ -114,6 +118,8 @@ function onLanding(e, byRec) {
 function onEvent(e, state) {
   lastActivity = performance.now();
   const type = e.type || e.t || e.name;
+  countShot(type, e);
+  if (drill.active) { const done = drill.onEvent(e); if (done) drillBallDone(done); }
   if (type === 'hit') {
     const ls = { ...(state.lastShot || {}), by: e.by, ...Object.fromEntries(Object.entries(e).filter(([k]) => !['type', 'pos', 't'].includes(k))) };
     Object.assign(ls, state.lastShot || {});
@@ -126,6 +132,7 @@ function onEvent(e, state) {
     onLanding(e);
     if (rec) { rec.bounces++; if (rec.bounces === 1) { rec.landing = { x: e.pos.x, z: e.pos.z }; rec.landIdx = rec.pts.length; } else if (rec.bounces >= 2) finalizeRec(); }
   } else if (type === 'net') { /* path continues */ }
+  else if (type === 'chance') { if (e.for === 0) toast('机会球！上前打两边'); }
   else if (type === 'whiff') { if (e.by === 0 && e.reason !== 'toss') stats.whiffs++; }
   else if (type === 'swingstart') { /* immediate swing animation started (e.by, e.shot, e.side, e.air) */ }
   else if (type === 'point') {
@@ -133,6 +140,57 @@ function onEvent(e, state) {
   } else if (type === 'phase') {
     if (cfg.mode !== 'rally' && state.match.phase === 'match-over') { newSim(); }
   }
+}
+
+function countShot(type, e) {
+  if (type === 'hit' && !e.serve) { stats.open = e.by === 0; if (e.by === 0) { stats.hits++; if (e.save) { stats.saves++; toast('勉强救回'); } keepRhythm(sim, 0); } }
+  else if (stats.open && type === 'net' && !e.cord) { stats.net++; stats.open = false; }
+  else if (stats.open && type === 'bounce') { if (e.in) stats.in++; else stats.out++; stats.open = false; }
+}
+
+// ------------------------------------------------------------------ drills (rhythm calibration, direction practice)
+let cueHold = 0;
+function hideCue() { $('cue').className = ''; }
+function showCue(big, sub, cls = '') { $('cueBig').textContent = big; $('cueSub').textContent = sub; $('cue').className = 'show ' + cls; }
+function startDrill(kind) {
+  if (cfg.mode !== 'drill') return;
+  if (kind === 'calib' && !(phoneState && phoneState.state === 'connected') && Q.get('sim') !== '1') { toast('节奏校准需要先连上手机'); return; }
+  newSim(); drill.start(kind, sim); feedTimer = 2.2; feedCount = 1; cueHold = 0;
+  showCue(kind === 'calib' ? '自然地挥就好' : '看提示打方向', kind === 'calib' ? '不用瞄方向，觉得该打了就挥' : '早挥和晚挥决定左右'); renderDrill();
+}
+function drillBallDone(b) {
+  feedTimer = 1.5; cueHold = 1.3;
+  if (drill.kind === 'calib' || (drill.result && drill.result.kind === 'calib')) showCue(b.hit ? '✓' : '没打到', `${drill.shots.length} 球`, b.hit ? 'good' : 'bad');
+  else {
+    const where = !b.hit ? '没打到' : b.net ? '下网' : b.x === null ? '—' : !b.in ? '出界' : `落在${b.x < -0.7 ? '左' : b.x > 0.7 ? '右' : '中'} ${Math.abs(b.x).toFixed(1)}m`;
+    showCue(b.ok ? '✓' : '✗', `要${WANT_CN[b.want]}　${where}${b.hit ? `　时机 ${b.timing > 0 ? '+' : ''}${b.timing} ms` : ''}`, b.ok ? 'good' : 'bad');
+  }
+  if (drill.result && !drill.active) finishDrill();
+  renderDrill();
+}
+function finishDrill() {
+  const r = drill.result; cueHold = 0;
+  if (r.kind === 'calib') { if (r.ok) { saveRhythm(r.biasMs, 20, true); showCue('校准完成', `你的挥拍节奏 ${r.biasMs} ms`, 'good'); } else showCue('没校准成', '打到的球太少，再试一次', 'bad'); }
+  else showCue(`命中 ${r.okPct}%`, r.advice, r.okPct >= 60 ? 'good' : 'bad');
+}
+function drillTick(dt) {
+  if (!drill.active) return;
+  feedTimer -= dt; cueHold -= dt;
+  if (feedTimer <= 0) { const b = drill.next(); if (b) feedBall(b, 9); else { if (drill.result) finishDrill(); renderDrill(); return; } cueHold = 0; renderDrill(); }
+  if (cueHold <= 0 && drill.cur) {
+    if (drill.kind === 'calib') showCue('自然挥', `第 ${drill.fed} 球`);
+    else { const c = drill.cue(); if (c) showCue({ L: '← 左', M: '中', R: '右 →' }[c.want], c.when === 'early' ? '早一点挥' : c.when === 'late' ? '晚一点挥' : c.when === 'on' ? '正常挥' : '准备'); }
+  }
+}
+function renderDrill() {
+  const el = $('drillOut'); if (!el) return;
+  const r = drill.result, rh = loadRhythm(), n = (v) => (v === null ? '—' : (v > 0 ? '+' : '') + v);
+  let h = `<div class="muted small">当前节奏：${rh ? `${rh.ms} ms${rh.calibrated ? '（已校准）' : '（自动学习）'}` : '未校准（按 170 ms 估计）'}</div>`;
+  if (drill.active) h += `<div class="res">进行中：${drill.shots.length} / ${drill.count}</div>`;
+  else if (r && r.kind === 'calib') h += r.ok ? `<div class="res">节奏 <b>${r.biasMs} ms</b>，波动 ±${r.spreadMs} ms（${r.used} 拍）。${r.spreadMs > 90 ? '波动偏大，建议再做一次。' : '接着做定向练习。'}</div>` : '<div class="res">打到的球不足 5 个，没有保存。</div>';
+  else if (r) h += `<div class="res">命中目标 <b>${r.okPct}%</b> · 进界 <b>${r.inPct}%</b> · 左右方向对 <b>${r.sidePct}%</b><br>出界 ${r.out}，下网 ${r.net}，没打到 ${r.miss}<br>早挥 ${n(r.earlyMs)} / 正常 ${n(r.midMs)} / 晚挥 ${n(r.lateMs)} ms<br>${r.advice}</div><button id="btnDrillCopy" style="margin-top:6px;width:100%">复制练习数据</button>`;
+  el.innerHTML = h;
+  const b = $('btnDrillCopy'); if (b) b.onclick = () => copyText(JSON.stringify({ ...drill.result, rttMs: phoneState && phoneState.rttMs, tuning: tuningVals }), () => toast('已复制，可以直接发给我'));
 }
 
 // ------------------------------------------------------------------ ball machine
@@ -144,17 +202,21 @@ function doFeed() {
   if (cfg.mode === 'demo' && d.sweep) { sweepI = (sweepI + 1) % SWEEP.length; d.offset = SWEEP[sweepI]; swingDemoOff = d.offset; syncModePanel(); }
   const shot = m.topRpm > 800 ? 'topspin' : m.topRpm < -800 ? 'slice' : 'flat';
   const spec = { from: { x: fx, z: -11.5 }, target: { x: tx, z: m.depth }, kmh: m.kmh, topRpm: m.topRpm, sideRpm: m.sideRpm, shot };
+  feedBall(spec, m.interval + 6);
+}
+function feedBall(spec, wait) {
   let ok = false;
   if (typeof sim.feed === 'function') { try { sim.feed(spec); ok = true; } catch (e) { console.warn('sim.feed failed, using debugFeed', e); } }
-  if (!ok && typeof sim.debugFeed === 'function') { sim.debugFeed(1, { from: { x: fx, y: 1.0, z: -11.5 }, target: { x: tx, z: m.depth }, speedKmh: m.kmh, topRpm: m.topRpm }); }
-  scene.resetTrail(); demoSwung = false; feedCount++; feedTimer = m.interval + 6; lastActivity = performance.now();
+  if (!ok && typeof sim.debugFeed === 'function') { sim.debugFeed(1, { from: { y: 1.0, ...spec.from }, target: spec.target, speedKmh: spec.kmh, topRpm: spec.topRpm }); }
+  scene.resetTrail(); demoSwung = false; feedCount++; feedTimer = wait; lastActivity = performance.now();
   const b = sim.state.ball;
-  startRec(1, shot, b.pos, b.vel, { by: 1, shot, speedKmh: m.kmh, topRpm: m.topRpm, sideRpm: m.sideRpm, side: null, timing: null, quality: null, mishit: null, machine: true });
+  startRec(1, spec.shot, b.pos, b.vel, { by: 1, shot: spec.shot, speedKmh: spec.kmh, topRpm: spec.topRpm, sideRpm: spec.sideRpm || 0, side: null, timing: null, quality: null, mishit: null, machine: true });
   ro = { ls: rec.ls, m: null, rec };
 }
 
 function modeTick(dtReal) {
   if (cfg.mode === 'rally') return;
+  if (cfg.mode === 'drill') { drillTick(dtReal); return; }
   const st = sim.state;
   if (cfg.mode === 'demo' && !demoSwung && st.ball.inPlay && st.hint && st.hint.contactIn != null) {
     const ciMs = st.hint.contactIn * (st.timeScale || sim.timeScale || 0.8) * 1000;
@@ -245,7 +307,7 @@ function refreshHud(state) {
   } else { sideEl.textContent = '—'; sideEl.className = 'side-big none'; lockEl.textContent = '无来球'; lockEl.style.color = ''; }
   renderReadout($('readout'), $('rdWho'), ro && ro.ls && !ro.ls.machine ? ro : (ro ? ro : null), NAMES);
   const ms = state.match.stats || {};
-  renderStats($('stats'), { shots: state.rally ? state.rally.shots : 0, winners: ms.winners ? ms.winners[0] : 0, errors: ms.unforced ? ms.unforced[0] + (ms.forced ? ms.forced[0] : 0) : 0, whiffs: stats.whiffs, score: state.match.pointText, engine: E.name });
+  renderStats($('stats'), { shots: state.rally ? state.rally.shots : 0, winners: ms.winners ? ms.winners[0] : 0, errors: ms.unforced ? ms.unforced[0] + (ms.forced ? ms.forced[0] : 0) : 0, whiffs: stats.whiffs, inRate: stats.hits ? `${Math.round(100 * stats.in / Math.max(1, stats.in + stats.out + stats.net))}%（${stats.hits} 拍）` : '—', outNet: `${stats.out} / ${stats.net}`, saves: stats.saves, rhythm: sim.P && sim.P[0].biasOn ? `${Math.round(sim.P[0].biasMs)} ms` : '仅手机', score: state.match.pointText, engine: E.name });
 }
 
 // ------------------------------------------------------------------ frame loop
@@ -296,6 +358,12 @@ function buildModePanel() {
     parts.push(slider('AI 等级', 'aiLevel', cfg, 0, 1, 0.05, '', () => {}), selectBox('AI 风格', 'aiStyle', cfg, [['baseliner', '底线相持'], ['attacker', '压迫进攻'], ['netrusher', '上网型'], ['trickster', '变化型']]),
       { html: '<div class="row"><button id="btnNew" style="grid-column:1/4">新对局 (应用 AI 设置)</button></div>', bind() { $('btnNew').onclick = () => newSim(); } },
       note('真实计分。发球：按挥拍键抛球，到最高点再按一次。'));
+  } else if (cfg.mode === 'drill') {
+    parts.push({ html: '<div class="row"><button id="btnCalib" style="grid-column:1/4">① 节奏校准（12 球）</button></div>', bind() { $('btnCalib').onclick = () => startDrill('calib'); } },
+      { html: '<div class="row"><button id="btnAim" style="grid-column:1/4">② 定向练习（18 球）</button></div>', bind() { $('btnAim').onclick = () => startDrill('aim'); } },
+      { html: '<div class="row"><button id="btnForget" style="grid-column:1/4">清除节奏记录</button></div>', bind() { $('btnForget').onclick = () => { drill.stop(); clearRhythm(); newSim(); renderDrill(); }; } },
+      { html: '<div id="drillOut"></div>', bind() { renderDrill(); } },
+      note('先连手机再校准。换电视、换手机后重做一次。键盘也能做定向练习。'));
   } else {
     if (cfg.mode === 'demo') parts.push(selectBox('球种', 'shot', d, [['topspin', '上旋'], ['flat', '平击'], ['slice', '切削'], ['lob', '挑高']]),
       { html: `<div class="row"><span class="n">时机偏移</span><input type="range" id="sl_offset" min="-150" max="150" step="5" value="${d.offset}"><output id="sl_offset_o">${d.offset}ms</output></div>`, bind() { $('sl_offset').addEventListener('input', (e) => { d.offset = +e.target.value; swingDemoOff = d.offset; $('sl_offset_o').textContent = d.offset + 'ms'; saveCfg(); }); } },
@@ -313,7 +381,7 @@ function buildModePanel() {
 function setMode(mode) {
   cfg.mode = mode; saveCfg();
   document.querySelectorAll('#modeBtns button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
-  buildModePanel(); newSim(); toast({ rally: '对打：真实计分', machine: '发球机', demo: '击球演示' }[mode]);
+  buildModePanel(); newSim(); toast({ rally: '对打：真实计分', machine: '发球机', demo: '击球演示', drill: '手感练习：先校准，再练方向' }[mode]);
 }
 function setCam(c) { cfg.cam = c; saveCfg(); scene.setCamera(c); document.querySelectorAll('#camBtns button').forEach((b) => b.classList.toggle('on', b.dataset.cam === c)); }
 scene.onCamChange = (c) => { document.querySelectorAll('#camBtns button').forEach((b) => b.classList.toggle('on', b.dataset.cam === c)); };
@@ -336,7 +404,7 @@ async function enablePhone() {
         updatePhoneUi();
       },
     });
-    attachRemote(); $('btnPhone').textContent = '关闭手机连接';
+    attachRemote(); if (sim && sim.P) { sim.P[0].biasOn = false; if (!applyRhythm(sim, 0)) sim.setBias && sim.setBias(0, 170, 0); } $('btnPhone').textContent = '关闭手机连接';
   } catch (e) { console.warn('phone host failed', e); $('phoneInfo').textContent = '手机连接不可用（可改用键盘）'; host = null; }
 }
 function attachRemote() {
@@ -353,8 +421,9 @@ function updatePhoneUi() {
 // ------------------------------------------------------------------ boot
 function copyJson() {
   const out = { engine: E.name, surface: cfg.surface, ai: { level: cfg.aiLevel, style: cfg.aiStyle }, tuning: { ...tuningVals } };
-  const txt = JSON.stringify(out, null, 1);
-  const done = () => { $('copyMsg').textContent = '已复制'; setTimeout(() => { $('copyMsg').textContent = ''; }, 1500); };
+  copyText(JSON.stringify(out, null, 1), () => { $('copyMsg').textContent = '已复制'; setTimeout(() => { $('copyMsg').textContent = ''; }, 1500); });
+}
+function copyText(txt, done) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
   else fallback();
   function fallback() { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { $('copyMsg').textContent = '复制失败'; } ta.remove(); }
@@ -373,27 +442,27 @@ async function boot() {
   $('btnRestart').addEventListener('click', () => newSim());
   $('btnPhone').addEventListener('click', () => (host ? disablePhone() : enablePhone()));
   buildOverlays($('overlays'), scene.overlays, cfg.local, (k, v) => { if (k in cfg.ov) cfg.ov[k] = v; saveCfg(); scene.refreshHist(); });
-  tuneUI = buildTuning($('tuning'), null, tuningVals, (k, v) => { tuningVals[k] = v; store.set('tuning', tuningVals); applyTuning({ [k]: v }); });
-  $('btnReset').addEventListener('click', () => { tuningVals = {}; store.set('tuning', {}); for (const t of TUNE) if (t.k) tuneUI.set(t.k, t.def); applyTuning(Object.fromEntries(TUNE.filter((t) => t.k).map((t) => [t.k, t.def]))); toast('已重置默认'); });
+  tuneUI = buildTuning($('tuning'), null, tuningVals, (k, v) => { tuningVals[k] = v; store.set('tuning2', tuningVals); applyTuning({ [k]: v }); });
+  $('btnReset').addEventListener('click', () => { tuningVals = {}; store.set('tuning2', {}); for (const t of TUNE) if (t.k) tuneUI.set(t.k, t.def); applyTuning(Object.fromEntries(TUNE.filter((t) => t.k).map((t) => [t.k, t.def]))); toast('已重置默认'); });
   $('btnCopy').addEventListener('click', copyJson);
   miniLegend($('miniLegend'));
   window.addEventListener('keydown', (e) => {
     if (/INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
     if (e.code === 'Digit1') setCam('behind'); else if (e.code === 'Digit2') setCam('side'); else if (e.code === 'Digit3') setCam('top'); else if (e.code === 'Digit4') setCam('orbit');
-    else if (e.code === 'KeyF' && cfg.mode !== 'rally') doFeed();
+    else if (e.code === 'KeyF' && cfg.mode !== 'rally' && cfg.mode !== 'drill') doFeed();
   });
   newSim();
   // after the engine exists, show its real defaults in the sliders
-  tuneUI = buildTuning($('tuning'), sim, tuningVals, (k, v) => { tuningVals[k] = v; store.set('tuning', tuningVals); applyTuning({ [k]: v }); });
+  tuneUI = buildTuning($('tuning'), sim, tuningVals, (k, v) => { tuningVals[k] = v; store.set('tuning2', tuningVals); applyTuning({ [k]: v }); });
   document.querySelectorAll('#modeBtns button').forEach((b) => b.classList.toggle('on', b.dataset.mode === cfg.mode));
   buildModePanel(); setCam(cfg.cam); buildOverlays($('overlays'), scene.overlays, cfg.local, (k, v) => { if (k in cfg.ov) cfg.ov[k] = v; saveCfg(); scene.refreshHist(); });
   histN = cfg.demo.histN; swingDemoOff = cfg.demo.offset;
   if (Q.get('phone') === '1') enablePhone();
   requestAnimationFrame(frame);
   window.__lab = {
-    get sim() { return sim; }, scene, cfg, E, stats, landings, setMode, setCam, doFeed, newSim, advance, drawFrame, enablePhone, disablePhone,
+    get sim() { return sim; }, scene, cfg, E, stats, landings, setMode, setCam, doFeed, drill, startDrill, newSim, advance, drawFrame, enablePhone, disablePhone,
     get ro() { return ro; }, get engine() { return E.name; }, get host() { return host; }, get remote() { return remote; }, setSlow(v) { slow = !!v; },
-    setTuning(k, v) { tuneUI.set(k, v); tuningVals[k] = v; store.set('tuning', tuningVals); applyTuning({ [k]: v }); },
+    setTuning(k, v) { tuneUI.set(k, v); tuningVals[k] = v; store.set('tuning2', tuningVals); applyTuning({ [k]: v }); },
     setDemo(o) { Object.assign(cfg.demo, o); swingDemoOff = cfg.demo.offset; histN = cfg.demo.histN; buildModePanel(); },
     setMachine(o) { Object.assign(cfg.machine, o); buildModePanel(); },
   };
