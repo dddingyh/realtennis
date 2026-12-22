@@ -4,6 +4,7 @@ import { TUNE, buildTuning, buildOverlays, renderReadout, renderStats, drawMini,
 import { attachKeyboard } from '../input/keyboard.js';
 import { loadRhythm, saveRhythm, clearRhythm, applyRhythm, keepRhythm } from '../input/rhythm.js';
 import { Drill, WANT_CN } from './drill.js';
+import { AimTracker } from '../input/aim.js';
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ const store = {
 
 // ------------------------------------------------------------------ settings
 const cfg = Object.assign({
-  mode: 'rally', surface: 'hard', cam: 'behind', aiLevel: 0.5, aiStyle: 'baseliner',
+  aimMode: 'swing', mode: 'rally', surface: 'hard', cam: 'behind', aiLevel: 0.5, aiStyle: 'baseliner',
   machine: { pattern: 'alt', kmh: 85, topRpm: 2500, sideRpm: 0, depth: 9, interval: 3, auto: true },
   demo: { shot: 'topspin', offset: 0, power: 0.7, sweep: false, histN: 6 },
   ov: { predict: true, contact: true, timing: true, fan: true, last: true, hist: true },
@@ -41,6 +42,7 @@ let sim = null, detachKb = null, host = null, remote = null, phoneState = null;
 let tuneUI = null, ro = null, rec = null, histN = cfg.demo.histN;
 const landings = [], stats = { whiffs: 0, hits: 0, in: 0, out: 0, net: 0, saves: 0, open: false };
 const drill = new Drill();
+const tracker = new AimTracker();                       // survives new sims: the centre line belongs to the player, not to the match
 let slow = false, frameN = 0, feedTimer = 1, feedCount = 0, altSide = 1, demoSwung = false, sweepI = 2, lastActivity = 0;
 let swingDemoOff = 0, toastT = 0;
 let lastFan = null, lastPred = null, lastHintSide = null;
@@ -155,21 +157,24 @@ function showCue(big, sub, cls = '') { $('cueBig').textContent = big; $('cueSub'
 function startDrill(kind) {
   if (cfg.mode !== 'drill') return;
   if (kind === 'calib' && !(phoneState && phoneState.state === 'connected') && Q.get('sim') !== '1') { toast('节奏校准需要先连上手机'); return; }
-  newSim(); drill.start(kind, sim); feedTimer = 2.2; feedCount = 1; cueHold = 0;
-  showCue(kind === 'calib' ? '自然地挥就好' : '看提示打方向', kind === 'calib' ? '不用瞄方向，觉得该打了就挥' : '早挥和晚挥决定左右'); renderDrill();
+  drill.stop(); newSim();
+  if (kind === 'calib') tracker.reset();
+  tracker.setStraight(kind === 'calib');
+  drill.mode = remote ? cfg.aimMode : 'timing'; drill.start(kind, sim); feedTimer = 2.2; feedCount = 1; cueHold = 0;
+  showCue(kind === 'calib' ? '自然地挥就好' : '看提示打方向', kind === 'calib' ? '不用瞄方向，朝正前方挥' : drill.mode === 'swing' ? '往哪边挥，球就往哪边走' : '早挥和晚挥决定左右'); renderDrill();
 }
 function drillBallDone(b) {
   feedTimer = 1.5; cueHold = 1.3;
   if (drill.kind === 'calib' || (drill.result && drill.result.kind === 'calib')) showCue(b.hit ? '✓' : '没打到', `${drill.shots.length} 球`, b.hit ? 'good' : 'bad');
   else {
     const where = !b.hit ? '没打到' : b.net ? '下网' : b.x === null ? '—' : !b.in ? '出界' : `落在${b.x < -0.7 ? '左' : b.x > 0.7 ? '右' : '中'} ${Math.abs(b.x).toFixed(1)}m`;
-    showCue(b.ok ? '✓' : '✗', `要${WANT_CN[b.want]}　${where}${b.hit ? `　时机 ${b.timing > 0 ? '+' : ''}${b.timing} ms` : ''}`, b.ok ? 'good' : 'bad');
+    showCue(b.ok ? '✓' : '✗', `要${WANT_CN[b.want]}　${where}${b.hit ? `　${shotCN(b.shot)}${b.dirX !== null && b.dirX !== undefined ? `　挥向 ${b.dirX < -0.3 ? '左' : b.dirX > 0.3 ? '右' : '中'}` : ''}　时机 ${b.timing > 0 ? '+' : ''}${b.timing} ms` : ''}`, b.ok ? 'good' : 'bad');
   }
   if (drill.result && !drill.active) finishDrill();
   renderDrill();
 }
 function finishDrill() {
-  const r = drill.result; cueHold = 0;
+  const r = drill.result; cueHold = 0; tracker.setStraight(false);
   if (r.kind === 'calib') { if (r.ok) { saveRhythm(r.biasMs, 20, true); showCue('校准完成', `你的挥拍节奏 ${r.biasMs} ms`, 'good'); } else showCue('没校准成', '打到的球太少，再试一次', 'bad'); }
   else showCue(`命中 ${r.okPct}%`, r.advice, r.okPct >= 60 ? 'good' : 'bad');
 }
@@ -179,7 +184,7 @@ function drillTick(dt) {
   if (feedTimer <= 0) { const b = drill.next(); if (b) feedBall(b, 9); else { if (drill.result) finishDrill(); renderDrill(); return; } cueHold = 0; renderDrill(); }
   if (cueHold <= 0 && drill.cur) {
     if (drill.kind === 'calib') showCue('自然挥', `第 ${drill.fed} 球`);
-    else { const c = drill.cue(); if (c) showCue({ L: '← 左', M: '中', R: '右 →' }[c.want], c.when === 'early' ? '早一点挥' : c.when === 'late' ? '晚一点挥' : c.when === 'on' ? '正常挥' : '准备'); }
+    else { const c = drill.cue(); if (c) showCue({ L: '← 左', M: '中', R: '右 →' }[c.want], c.swing ? { L: '往左挥', M: '朝正前方挥', R: '往右挥' }[c.want] : c.when === 'early' ? '早一点挥' : c.when === 'late' ? '晚一点挥' : c.when === 'on' ? '正常挥' : '准备'); }
   }
 }
 function renderDrill() {
@@ -188,9 +193,9 @@ function renderDrill() {
   let h = `<div class="muted small">当前节奏：${rh ? `${rh.ms} ms${rh.calibrated ? '（已校准）' : '（自动学习）'}` : '未校准（按 170 ms 估计）'}</div>`;
   if (drill.active) h += `<div class="res">进行中：${drill.shots.length} / ${drill.count}</div>`;
   else if (r && r.kind === 'calib') h += r.ok ? `<div class="res">节奏 <b>${r.biasMs} ms</b>，波动 ±${r.spreadMs} ms（${r.used} 拍）。${r.spreadMs > 90 ? '波动偏大，建议再做一次。' : '接着做定向练习。'}</div>` : '<div class="res">打到的球不足 5 个，没有保存。</div>';
-  else if (r) h += `<div class="res">命中目标 <b>${r.okPct}%</b> · 进界 <b>${r.inPct}%</b> · 左右方向对 <b>${r.sidePct}%</b><br>出界 ${r.out}，下网 ${r.net}，没打到 ${r.miss}<br>早挥 ${n(r.earlyMs)} / 正常 ${n(r.midMs)} / 晚挥 ${n(r.lateMs)} ms<br>${r.advice}</div><button id="btnDrillCopy" style="margin-top:6px;width:100%">复制练习数据</button>`;
+  else if (r) h += `<div class="res">命中目标 <b>${r.okPct}%</b> · 进界 <b>${r.inPct}%</b> · 左右方向对 <b>${r.sidePct}%</b><br>出界 ${r.out}，下网 ${r.net}，没打到 ${r.miss}${r.mode === 'swing' ? '' : `<br>早挥 ${n(r.earlyMs)} / 正常 ${n(r.midMs)} / 晚挥 ${n(r.lateMs)} ms`}<br>${r.advice}</div><button id="btnDrillCopy" style="margin-top:6px;width:100%">复制练习数据</button>`;
   el.innerHTML = h;
-  const b = $('btnDrillCopy'); if (b) b.onclick = () => copyText(JSON.stringify({ ...drill.result, rttMs: phoneState && phoneState.rttMs, tuning: tuningVals }), () => toast('已复制，可以直接发给我'));
+  const b = $('btnDrillCopy'); if (b) b.onclick = () => copyText(JSON.stringify({ v: 2, ...drill.result, tracker: { c: tracker.x.map((x) => +x.toFixed(1)), n: tracker.n }, rttMs: phoneState && phoneState.rttMs, tuning: tuningVals }), () => toast('已复制，可以直接发给我'));
 }
 
 // ------------------------------------------------------------------ ball machine
@@ -275,7 +280,7 @@ function playerView(i, state) {
 }
 function computeFan(state) {
   lastFan = null;
-  if (!cfg.ov.fan) return null;
+  if (!cfg.ov.fan || (remote && cfg.aimMode === 'swing')) return null;        // the fan shows timing -> direction
   const hint = state.hint; if (!hint || hint.contactIn == null || state.players[0].plan === undefined && !hint.side) { /* proceed anyway */ }
   if (!hint || hint.contactIn == null) return null;
   const ts = (state.timeScale || sim.timeScale || 0.8);
@@ -353,6 +358,7 @@ function checkBox(label, key, obj, onSet) {
 function syncModePanel() { const el = $('sl_offset'); if (el) { el.value = cfg.demo.offset; $('sl_offset_o').textContent = cfg.demo.offset + 'ms'; } }
 function buildModePanel() {
   const root = $('modePanel'), parts = [], m = cfg.machine, d = cfg.demo;
+  if (cfg.mode !== 'demo') parts.push(selectBox('手机方向', 'aimMode', cfg, [['swing', '挥拍方向：往哪挥打哪'], ['timing', '挥拍时机：早晚定左右']], () => { if (remote) remote.aimMode = cfg.aimMode; }));
   const note = (t) => ({ html: `<div class="muted small" style="margin:4px 0">${t}</div>`, bind() {} });
   if (cfg.mode === 'rally') {
     parts.push(slider('AI 等级', 'aiLevel', cfg, 0, 1, 0.05, '', () => {}), selectBox('AI 风格', 'aiStyle', cfg, [['baseliner', '底线相持'], ['attacker', '压迫进攻'], ['netrusher', '上网型'], ['trickster', '变化型']]),
@@ -361,7 +367,7 @@ function buildModePanel() {
   } else if (cfg.mode === 'drill') {
     parts.push({ html: '<div class="row"><button id="btnCalib" style="grid-column:1/4">① 节奏校准（12 球）</button></div>', bind() { $('btnCalib').onclick = () => startDrill('calib'); } },
       { html: '<div class="row"><button id="btnAim" style="grid-column:1/4">② 定向练习（18 球）</button></div>', bind() { $('btnAim').onclick = () => startDrill('aim'); } },
-      { html: '<div class="row"><button id="btnForget" style="grid-column:1/4">清除节奏记录</button></div>', bind() { $('btnForget').onclick = () => { drill.stop(); clearRhythm(); newSim(); renderDrill(); }; } },
+      { html: '<div class="row"><button id="btnForget" style="grid-column:1/4">清除节奏记录</button></div>', bind() { $('btnForget').onclick = () => { drill.stop(); clearRhythm(); tracker.reset(); newSim(); renderDrill(); }; } },
       { html: '<div id="drillOut"></div>', bind() { renderDrill(); } },
       note('先连手机再校准。换电视、换手机后重做一次。键盘也能做定向练习。'));
   } else {
@@ -409,7 +415,7 @@ async function enablePhone() {
 }
 function attachRemote() {
   if (!host || !attachRemote.RA || !sim) return;
-  try { remote = new attachRemote.RA(sim, 0, host, { timingOffsetMs: store.get('phoneOffset', 0) }); } catch (e) { console.warn('RemoteAdapter failed', e); }
+  try { remote = new attachRemote.RA(sim, 0, host, { timingOffsetMs: store.get('phoneOffset', 0), aimMode: cfg.aimMode, tracker }); remote.onMotion = (m, x) => { if (drill.active) drill.onMotion(m, x); }; } catch (e) { console.warn('RemoteAdapter failed', e); }
 }
 function disablePhone() { if (host) { try { host.close(); } catch (e) { /* */ } } host = null; if (remote) { try { remote.destroy(); } catch (e) { /* */ } } remote = null; phoneState = null; $('qr').width = 10; $('phoneUrl').textContent = ''; $('phoneInfo').textContent = ''; $('btnPhone').textContent = '启用手机连接'; }
 function updatePhoneUi() {
@@ -460,7 +466,7 @@ async function boot() {
   if (Q.get('phone') === '1') enablePhone();
   requestAnimationFrame(frame);
   window.__lab = {
-    get sim() { return sim; }, scene, cfg, E, stats, landings, setMode, setCam, doFeed, drill, startDrill, newSim, advance, drawFrame, enablePhone, disablePhone,
+    get sim() { return sim; }, scene, cfg, E, stats, landings, setMode, setCam, doFeed, drill, startDrill, tracker, newSim, advance, drawFrame, enablePhone, disablePhone,
     get ro() { return ro; }, get engine() { return E.name; }, get host() { return host; }, get remote() { return remote; }, setSlow(v) { slow = !!v; },
     setTuning(k, v) { tuneUI.set(k, v); tuningVals[k] = v; store.set('tuning2', tuningVals); applyTuning({ [k]: v }); },
     setDemo(o) { Object.assign(cfg.demo, o); swingDemoOff = cfg.demo.offset; histN = cfg.demo.histN; buildModePanel(); },

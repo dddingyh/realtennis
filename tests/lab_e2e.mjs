@@ -33,13 +33,13 @@ try {
   const lead = []; let msgs = 0;
   for (let k = 0; k < 4; k++) { await idle(); await sleep(450); await lab.evaluate(() => { window.__at.length = 0; }); const t0 = Date.now(); await ph.evaluate((o) => window.__ctl.swing(o), SW); await idle(); const at = await lab.evaluate(() => window.__at); msgs += at.length; lead.push(at.length ? at[at.length - 1] - t0 : NaN); }
   check('every movement reached the lab', lead.every(Number.isFinite)); lead.sort((a, b) => a - b); const L = 0.5 * (lead[1] + lead[2]); console.log('      movement start -> stroke message:', lead.join(', '), `ms (${msgs} messages for 4 movements)`);
-  /** Plays until the drill ends. offs(cue) = deliberate offset, natural = this person's rhythm relative to the engine's raw ideal (real ms). */
-  const play = async (natural, offs) => {
+  /** Plays until the drill ends. yawOf(want) = where the racket points at contact (forehand: + = further left), natural = this person's rhythm relative to the engine's raw ideal (real ms). */
+  const play = async (natural, yawOf) => {
     let key = -1; const t0 = Date.now();
     while (Date.now() - t0 < 200000) {
-      const s = await lab.evaluate(() => { const l = window.__lab, p = l.sim.P[0], h = l.sim.state.hint; const c = l.drill.cue(); return { on: l.drill.active, fed: l.drill.fed, cur: !!l.drill.cur, cIn: p.plan && !p.plan.swing && h.contactIn != null ? h.contactIn * 1000 - p.biasMs : null, when: c && c.when }; });
+      const s = await lab.evaluate(() => { const l = window.__lab, p = l.sim.P[0], h = l.sim.state.hint; const c = l.drill.cue(); return { on: l.drill.active, fed: l.drill.fed, cur: !!l.drill.cur, cIn: p.plan && !p.plan.swing && h.contactIn != null ? h.contactIn * 1000 - p.biasMs : null, when: c && c.when, want: c && c.want }; });
       if (!s.on) return true;
-      if (s.cur && s.cIn !== null && s.fed !== key && s.cIn + natural + offs(s.when) <= L) { key = s.fed; await ph.evaluate((o) => window.__ctl.swing(o), SW); }
+      if (s.cur && s.cIn !== null && s.fed !== key && s.cIn + natural <= L) { key = s.fed; await ph.evaluate((o) => window.__ctl.swing(o), { ...SW, contactYaw: yawOf(s.want) }); }
       await sleep(6);
     }
     return false;
@@ -54,10 +54,11 @@ try {
   await lab.evaluate(() => { window.__lab.startDrill('aim'); window.__lab.drill.count = 12; });
   check('a new sim starts from the stored rhythm', await lab.evaluate(() => Math.abs(window.__lab.sim.P[0].biasMs - JSON.parse(localStorage.getItem('realtennis.rhythm')).ms) < 2));
   setTimeout(() => lab.screenshot({ path: `${out}/3-aim.png` }).catch(() => {}), 6500);
-  check('direction drill runs to the end', await play(NAT, (w) => (w === 'early' ? -130 : w === 'late' ? 130 : 0)));
-  const r2 = await lab.evaluate(() => { const r = { ...window.__lab.drill.result }; r.shots = r.shots.map((s) => `${s.want}:${s.x}`).join(' '); return r; }); console.log('      ', JSON.stringify(r2));
-  check('direction drill: in >= 85%, right side >= 75%', r2.inPct >= 85 && r2.sidePct >= 75, `${r2.inPct}% / ${r2.sidePct}%`);
+  check('direction drill runs to the end', await play(NAT, (w) => (w === 'L' ? 25 : w === 'R' ? -25 : 0)));
+  const r2 = await lab.evaluate(() => { const r = { ...window.__lab.drill.result }; r.log = r.shots[1].log; r.bytes = JSON.stringify(window.__lab.drill.result).length; r.tr = window.__lab.tracker.x; r.shots = r.shots.map((s) => `${s.want}:${s.x}(${s.dirX})`).join(' '); return r; }); console.log('      ', JSON.stringify(r2));
+  check('swing-direction drill: in >= 85%, right side >= 85%', r2.mode === 'swing' && r2.inPct >= 85 && r2.sidePct >= 85, `${r2.inPct}% / ${r2.sidePct}%`);
   await sleep(300); await lab.screenshot({ path: `${out}/4-aim-done.png` });
+  check('every ball carries the phone log', await lab.evaluate(() => window.__lab.drill.result.shots.every((s) => s.log.some((m) => m[0] === 's' && Number.isFinite(m[7])))));
   // the other lab modes still work
   for (const m of ['machine', 'demo', 'rally']) { await lab.evaluate((m) => window.__lab.setMode(m), m); await sleep(2000); }
   await lab.screenshot({ path: `${out}/5-rally.png` });

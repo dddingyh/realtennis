@@ -38,8 +38,11 @@ export function sanitize(m) {
         conf: clamp(num(m.conf, 1), 0, 1), ts: num(m.ts), feat: m.feat && typeof m.feat === 'object' ? m.feat : undefined,
         // analog fields (DESIGN.md 6.2); absent / non-numeric -> undefined so old controllers still work
         aimX: optNum(m.aimX, -1, 1), lift: optNum(m.lift, 0, 1), spin: optNum(m.spin, -1, 1), exec: optNum(m.exec, 0, 1),
-        speedDps: optNum(m.speedDps, 0, 5000), supersede: m.supersede === true ? true : undefined };
+        speedDps: optNum(m.speedDps, 0, 5000), supersede: m.supersede === true ? true : undefined,
+        // headings in the phone's own yaw frame (deg) + path / face elevation: swing direction and lab diagnostics
+        rise: optNum(m.rise, -90, 90), face: optNum(m.face, -90, 90), head: optNum(m.head, -720, 720), headA: optNum(m.headA, -720, 720), headE: optNum(m.headE, -720, 720), vdir: optNum(m.vdir, -720, 720), epoch: optNum(m.epoch, 0, 1e6) };
     case 'swingpre': return { t: 'swingpre', ts: num(m.ts) };      // the beginning of a swing (~100 ms before its peak)
+    case 'swingrej': return { t: 'swingrej', ts: num(m.ts), speedDps: clamp(num(m.speedDps), 0, 20000), why: ['weak', 'busy', 'shake'].includes(m.why) ? m.why : '' };   // a movement that was NOT taken for a swing (diagnostics)
     case 'btn': {
       const ids = ['serve', 'pause', 'resume', 'shotOverride', 'net', 'toss', 'recenter'];   // toss = serve lift / 抛球 tap; recenter = 重置方向 (racket lab)   // 'net' = arcade one-button net rush (value true|false|'toggle')
       if (!ids.includes(m.id)) return null;

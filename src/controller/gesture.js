@@ -109,6 +109,7 @@ export function createRecognizer(opts = {}) {
   let win = null;                      // {startT, peak, tPeak, tLast}
   let refractoryUntil = -Infinity;
   let lastSwing = null, last = null;
+  let epoch = 0;                                      // +1 whenever the yaw frame starts anew
   let tiltHeld = [0, 0], tiltSm = [0, 0], tiltHoldUntil = -Infinity, lastTiltT = -Infinity, lastTiltSent = [NaN, NaN], lastTiltSentT = -Infinity;
   let tiltDeg = [0, 0];
   let wPrev = 0, sm = 0;
@@ -303,7 +304,12 @@ export function createRecognizer(opts = {}) {
       if (dt < 0 && dt >= -70) { pre += buf[i].w; nPre++; } else if (dt > 0 && dt <= 70) { post += buf[i].w; nPost++; }
     }
     const follow = nPre && nPost ? Math.min(1.3, (post / nPost) / (pre / nPre)) : 1;
-    return { yaw, rise, face, roll, dur, peak: c.w, dtPk, vH, vUp: v[2], aimDeg, aimOk, squareDeg, wobble, rough, nonMono, follow, readyHow, readyMs };
+    // ---- absolute headings (deg, counter-clockwise from above, in this session's yaw frame): the host compares them with the player's own recent strokes
+    const hd = (b) => { const l = qrot(b.q, [0, 1, 0]); return Math.hypot(l[0], l[1]) > 0.3 ? Math.atan2(l[1], l[0]) / DEG : null; };
+    const h0 = hd(c), head = h0 === null ? null : h0 + yaw * dtPk / 1000;      // racket axis at contact
+    const headA = hd(buf[i25]), headE = hd(buf[buf.length - 1]);                // ... where the forward swing began, and at the moment of emission
+    const vdir = vH > 0.4 ? Math.atan2(v[1], v[0]) / DEG : null;                // direction the hand moves at contact
+    return { head, headA, headE, vdir, epoch, yaw, rise, face, roll, dur, peak: c.w, dtPk, vH, vUp: v[2], aimDeg, aimOk, squareDeg, wobble, rough, nonMono, follow, readyHow, readyMs };
   }
 
   function headAxisDev() {
@@ -427,6 +433,7 @@ export function createRecognizer(opts = {}) {
     }
     // ---- orientation ----
     if (!q) {
+      epoch++;
       const up0 = gA ? unit(gA) : [0, 0, 1];
       q = qFromTo(up0, [0, 0, 1]);
     } else if (dt > 0) {

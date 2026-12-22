@@ -86,6 +86,7 @@ export function renderReadout(el, whoEl, ro, names) {
     ['弧线偏移', fmt(pick(s.curveM, m.curveM), 2, ' m')],
     ['弹起高度', fmt(pick(s.bounceApex, m.bounceApex), 2, ' m')],
     ['方向变化', fmt(s.dirChange, 0, '°')],
+    ['挥拍方向', Number.isFinite(s.dirX) ? `${s.dirX < -0.3 ? '左' : s.dirX > 0.3 ? '右' : '中'} ${s.dirX.toFixed(2)}` : '—'],
     ['质量', fmt(s.quality, 2), s.quality == null ? '' : s.quality > 0.7 ? 'good' : s.quality < 0.4 ? 'bad' : 'warn'],
     ['救球', s.save ? '勉强救回' : '—', s.save ? 'warn' : ''],
     ['失误', s.mishit || '无', s.mishit ? 'bad' : ''],

@@ -19,15 +19,20 @@
 //   event.dirX -> event.aim (ArcadeSim: world lateral target -1..1, x right as seen from the near baseline) -> event.target.x / 3.5
 //   -> event.dir (timing based: negative = early) mirrored by stroke side and handedness
 //   (a right-hander's forehand pulls LEFT when early; backhand and left-handers mirror it).
+import { AimTracker } from './aim.js';
+
 const SERVE_PHASES = new Set(['serve-prep', 'serving']);
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const fin = Number.isFinite;
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export class RemoteAdapter {
-  constructor(sim, playerIndex = 0, host = null, { timingOffsetMs = 0, maxAgeMs = 250, log = false } = {}) {
+  constructor(sim, playerIndex = 0, host = null, { timingOffsetMs = 0, maxAgeMs = 250, log = false, aimMode = 'timing', tracker = null } = {}) {
     this.sim = sim; this.i = playerIndex; this.host = host;
     this.timingOffsetMs = timingOffsetMs; this.maxAgeMs = maxAgeMs; this.log = log;
+    this.aimMode = aimMode;          // 'timing': early / late decides the direction; 'swing': the direction of the swing does (aim.js)
+    this.tracker = tracker || new AimTracker();
+    this.onMotion = null;            // lab hook: (msg, dirX) for every swing / onset / rejected movement
     this.override = null;            // forced shot type (hold-to-force chips on the phone)
     this.hand = 'R';                 // from the phone's hello; the sim's own player.hand wins when present
     this.paused = false;
@@ -42,9 +47,10 @@ export class RemoteAdapter {
   handle(msg) {
     if (!msg || typeof msg.t !== 'string') return;
     switch (msg.t) {
-      case 'hello': this.hand = msg.hand === 'L' ? 'L' : 'R'; this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
+      case 'hello': { const h = msg.hand === 'L' ? 'L' : 'R'; if (h !== this.hand) this.tracker.reset(); this.hand = h; } this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
       case 'swing': this._swing(msg); break;
-      case 'swingpre': if (!this.paused && this.sim && typeof this.sim.swingPre === 'function') this.sim.swingPre(this.i); break;
+      case 'swingrej': if (this.onMotion) this.onMotion(msg, null); break;
+      case 'swingpre': if (this.onMotion) this.onMotion(msg, null); if (!this.paused && this.sim && typeof this.sim.swingPre === 'function') this.sim.swingPre(this.i); break;
       case 'btn': this._btn(msg); break;
       default: break;                // 'tilt' etc. are irrelevant: the character moves by itself
     }
@@ -62,12 +68,15 @@ export class RemoteAdapter {
     const forced = !!this.override && this.override !== msg.shot;
     this.stats.swings++; this.stats.lastAgeMs = ageMs; this.stats.lastSwing = { ...msg, shot };
     if (this.log) console.log('[remote] swing', shot, msg.power, 'age', ageMs);
+    const dirX = this.tracker.aim(msg);
+    if (this.onMotion) this.onMotion(msg, dirX);
     const sim = this.sim;
     if (!sim || typeof sim.swing !== 'function') return;
     sim.swing(this.i, {
       shot, power: fin(msg.power) ? clamp(msg.power, 0, 1) : 0.6, ageMs, source: 'remote',
       side: msg.side === 'fh' || msg.side === 'bh' ? msg.side : 'auto', conf: msg.conf,
       lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps, supersede: msg.supersede === true,
+      dirX: this.aimMode === 'swing' ? (dirX === null ? 0 : dirX) : undefined, meta: msg,
     });
   }
 
@@ -160,6 +169,7 @@ export class RemoteAdapter {
       switch (e.type) {
         case 'hit':
           if (e.by !== this.i) break;
+          if (e.meta && !e.serve) this.tracker.learn(e.meta);              // only movements that really struck a ball define the centre line
           this.stats.fb++;
           this._send({
             t: 'fb', timing: e.timing || '', timingMs: fin(e.timingMs) ? Math.round(e.timingMs) : 0, shot: e.shot || '',

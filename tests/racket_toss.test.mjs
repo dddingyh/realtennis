@@ -4,7 +4,7 @@ import { createArcadeGesture, ARCADE } from '../cartoon/src/controller/arcade_ge
 import { PhoneSim, genSwingTrace } from '../src/controller/simtrace.js';
 let failures = 0;
 const check = (name, ok, info = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${info}`); };
-const mk = (hz, seed, noise = 2, arm = true) => { const sim = new PhoneSim({ hand: 'R', hz, seed, noise }), g = createArcadeGesture({ hand: 'R' }); g.armToss(arm); const ev = []; return { sim, g, ev, adv: (ms) => { for (const s of sim.advance(ms)) for (const e of g.push(s)) if (e.type !== 'pre') ev.push(e); } }; };
+const mk = (hz, seed, noise = 2, arm = true) => { const sim = new PhoneSim({ hand: 'R', hz, seed, noise }), g = createArcadeGesture({ hand: 'R' }); g.armToss(arm); const ev = []; return { sim, g, ev, adv: (ms) => { for (const s of sim.advance(ms)) for (const e of g.push(s)) if (e.type !== 'pre' && e.type !== 'rej') ev.push(e); } }; };
 const kinds = (ev, t) => ev.filter((e) => e.type === t);
 
 // 1. a lift alone: exactly one toss, no swing, detected mid-lift
@@ -32,7 +32,7 @@ const kinds = (ev, t) => ev.filter((e) => e.type === t);
   let fp = 0, n = 0, missed = 0, sup = 0, seed = 100;
   for (const shot of ['topspin', 'flat', 'slice', 'lob']) for (const side of ['fh', 'bh']) for (const hz of [60, 100]) for (let k = 0; k < 5; k++) {
     const { samples } = genSwingTrace({ shot, side, hz, seed: ++seed, speed: 1, sloppy: 0.3, noise: 2 });
-    const g = createArcadeGesture({ hand: 'R' }); g.armToss(true); const ev = []; for (const s of samples) ev.push(...g.push(s).filter((e) => e.type !== 'pre')); n++;
+    const g = createArcadeGesture({ hand: 'R' }); g.armToss(true); const ev = []; for (const s of samples) ev.push(...g.push(s).filter((e) => e.type !== 'pre' && e.type !== 'rej')); n++;
     if (kinds(ev, 'toss').length) fp++; if (kinds(ev, 'swing').length !== 1) missed++; sup += g.stats.tossSuppressed;
   }
   check('swings while armed: false toss on <= 3% of swings', fp / n <= 0.03, `(${fp}/${n})`);
@@ -78,9 +78,9 @@ const kinds = (ev, t) => ev.filter((e) => e.type === t);
   const b = B.samples.filter((s) => s.t >= TB - 300).map((s) => ({ ...s, t: s.t - (TB - 300) + cut + 10 }));       // B's contact lands ~210 ms after the cut = 310 ms after A's
   const run = (clearAtCut) => {
     const g = createArcadeGesture({ hand: 'R', reopen: false }); const ev = [];
-    for (const s of a) ev.push(...g.push(s).filter((e) => e.type !== 'pre'));
+    for (const s of a) ev.push(...g.push(s).filter((e) => e.type !== 'pre' && e.type !== 'rej'));
     if (clearAtCut) g.rec.clearRefractory();
-    for (const s of b) ev.push(...g.push(s).filter((e) => e.type !== 'pre'));
+    for (const s of b) ev.push(...g.push(s).filter((e) => e.type !== 'pre' && e.type !== 'rej'));
     return kinds(ev, 'swing').length;
   };
   const without = run(false), withClear = run(true);

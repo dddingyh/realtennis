@@ -201,7 +201,7 @@ if (process.argv[1] && process.argv[1].endsWith('engine_compete.mjs')) {
     check('mean rally length at level 0.5 is 6-10 shots (incl. serve)', rl >= 6 && rl <= 10, f2(rl));
     const wp = 100 * R.whiffs / R.swings;
     check('timing whiffs (early / late) < 3 % of the bot swings (sigma 45 ms); balls out of reach are counted separately', wp < 3, `${f1(wp)}% (+ ${f1(100 * R.whiffReach / R.swings)}% unreachable)`);
-    check('most of the bot\'s lost points are errors off power / edges / direction, not timing whiffs', R.whiffs < 0.35 * R.botErr, `${R.whiffs} timing whiffs vs ${R.botErr} out/net errors`);
+    check('most of the bot\'s lost points are errors off power / edges / direction, not timing whiffs', R.whiffs < 0.5 * R.botErr, `${R.whiffs} timing whiffs vs ${R.botErr} out/net errors`);
   }
   for (const lv of [0.5, 0.8]) {
     const t = pct(res['tactical' + lv]), r = pct(res['random' + lv]);

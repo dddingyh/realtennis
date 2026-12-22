@@ -15,11 +15,13 @@ import { createRecognizer } from '../../../src/controller/gesture.js';
 export const ARCADE = Object.freeze({
   // recognizer options (see gesture.js DEFAULTS)
   startDps: 150, endDps: 90, minPeakDps: 320, decisionMs: 12, dropFrac: 0.85, forceMult: 2.5, refractoryMs: 420, preRollMs: 120, quietAbortMs: 220,
+  rejectDps: 260,         // unrecognised peaks above this are reported as {type:'rej'}
   onsetDps: 230,          // |omega| that announces a swing (swingpre)
   // power mapping: peak |omega| (deg/s) -> 0..1, generous for casual swings
   powerLoDps: 280, powerHiDps: 950, powerGamma: 0.75, powerMin: 0.12,
   // shape thresholds (hand-path elevation `rise`, deg; `face` = hitting-face elevation, deg)
-  sliceRise: -6,        // rise below this: downward swing = slice
+  sliceRise: -11,       // rise below this: clearly downward swing = slice (natural drives of real players are often slightly downward)
+  sliceRiseOpen: -6, sliceFace: 12,   // ... or a slightly downward one with a clearly open face
   levelRise: 8.5,       // rise below this (and >= sliceRise): level swing = flat if fast enough, else topspin
   flatMinDps: 520,      // "level + fast"
   lobScore: 26,         // rise + 0.3*face above this = lob (steep and open-faced)
@@ -75,6 +77,7 @@ export function classifyShape({ rise, face = 0, peak, vH }, c = ARCADE) {
   const lob = rise + c.lobFaceW * (Number.isFinite(face) ? face : 0);
   if (lob >= c.lobScore) return { shot: 'lob', unsure: false, margin: lob - c.lobScore };
   if (rise < c.sliceRise) return { shot: 'slice', unsure: false, margin: c.sliceRise - rise };
+  if (rise < c.sliceRiseOpen && face > c.sliceFace) return { shot: 'slice', unsure: false, margin: Math.min(c.sliceRiseOpen - rise, face - c.sliceFace) };
   if (rise < c.levelRise) {
     if (peak >= c.flatMinDps) return { shot: 'flat', unsure: false, margin: Math.min(rise - c.sliceRise, c.levelRise - rise) };
     return { shot: 'topspin', unsure: true, margin: c.levelRise - rise };      // level but gentle: default drive
@@ -89,6 +92,7 @@ export function toSwingMessage(ev, { clockOffsetMs = 0, adjustMs = 0, override =
     t: 'swing', shot: override || ev.shot, side: ev.side, power: ev.power, conf: override ? 1 : ev.conf,
     ts: ev.ts + clockOffsetMs - adjustMs, speedDps: ev.speedDps, supersede: ev.supersede ? true : undefined,
     // a forced shot type: let the game use that type's own lift / spin instead of the measured ones
+    rise: ev.rise, face: ev.face, head: ev.head, headA: ev.headA, headE: ev.headE, vdir: ev.vdir, epoch: ev.epoch,      // swing direction + diagnostics
     lift: forced ? undefined : ev.lift, spin: forced ? undefined : ev.spin,
   };
 }
@@ -151,8 +155,11 @@ export function createArcadeGesture(opts = {}) {
   let restFrom = null;
   let pk = { w: 0, t: 0 };                 // candidate peak being tracked
   let lastT = 0;
+  // peaks of |omega| that never became a swing (diagnostics for the lab: "I swung and nothing happened")
+  const pend = [];
   const stats = { swings: 0, shakeRejected: 0, delays: [], tosses: 0, tossSuppressed: 0 };
   const tossDet = new TossDetector(c);
+  let lastSwingTs = -Infinity;
   let yawOff = 0, tossT = -Infinity;
 
   function trackMaxima(s) {
@@ -161,6 +168,7 @@ export function createArcadeGesture(opts = {}) {
     if (w >= pk.w) { pk.w = w; pk.t = s.t; }
     else if (w < 0.6 * pk.w) {                                    // dropped enough: the candidate is a real, separate peak
       if (pk.w >= c.shakeDps) maxima.push({ t: pk.t, w: pk.w });
+      if (pk.w >= c.rejectDps) pend.push({ t: pk.t, w: pk.w, why: pk.w < c.minPeakDps ? 'weak' : 'busy' });
       pk = { w, t: s.t };
     }
     while (maxima.length && s.t - maxima[0].t > 3000) maxima.shift();
@@ -187,7 +195,9 @@ export function createArcadeGesture(opts = {}) {
       const near = maxima.filter((m) => m.t >= ev.ts - c.shakeFromMs && m.t <= ev.ts - c.shakeToMs && m.w >= c.shakeRatio * ev.speedDps).map((m) => m.w).sort((a, b) => a - b);
       // waving = a train of similar peaks; a decisive swing (>= shakeDominance x the median of the earlier peaks, e.g. a swing between
       // a gentle backswing and follow-through of a rally) is not
-      if (near.length >= c.shakeCount && ev.speedDps < c.shakeDominance * near[near.length >> 1]) { stats.shakeRejected++; continue; }
+      if (near.length >= c.shakeCount && ev.speedDps < c.shakeDominance * near[near.length >> 1]) { stats.shakeRejected++; const q = pend.find((m) => Math.abs(m.t - ev.ts) < 90); if (q) q.why = 'shake'; else pend.push({ t: ev.ts, w: ev.speedDps, why: 'shake' }); continue; }
+      for (let k = pend.length - 1; k >= 0; k--) if (Math.abs(pend[k].t - ev.ts) < 90) pend.splice(k, 1);
+      lastSwingTs = ev.ts;
       const f = ev.feat || {};
       const cl = classifyShape(f, c);
       const sideConf = clamp(Math.abs(f.yaw || 0) / ((f.peak || 1) + 1e-9), 0, 1);
@@ -196,11 +206,12 @@ export function createArcadeGesture(opts = {}) {
         type: 'swing', shot: cl.shot, side: ev.side, power: powerFromPeak(ev.speedDps, c), conf, ts: ev.ts,
         speedDps: ev.speedDps, lift: ev.lift, spin: ev.spin, supersede: !!ev.supersede,
         // diagnostics (not sent): path elevation, face elevation, recogniser's own opinion, delay between peak and emit
-        rise: f.rise, face: f.face, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
+        rise: f.rise, face: f.face, head: f.head, headA: f.headA, headE: f.headE, vdir: f.vdir, epoch: f.epoch, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
       };
       stats.swings++; stats.delays.push(swing.emitDelayMs);
       out.push(swing);
     }
+    while (pend.length && s.t - pend[0].t > 350) { const m = pend.shift(); if (Math.abs(m.t - lastSwingTs) > 90) out.push({ type: 'rej', ts: m.t, speedDps: Math.round(m.w), why: m.why }); }
     return out;
   }
 
@@ -234,7 +245,7 @@ export function createArcadeGesture(opts = {}) {
     get tossArmed() { return tossDet.armed; },
     get yawOffset() { return yawOff; },
     setHand(h) { rec.setHand(h); },
-    reset() { rec.reset(); maxima.length = 0; pk = { w: 0, t: 0 }; tossDet.reset(); },
+    reset() { rec.reset(); maxima.length = 0; pk = { w: 0, t: 0 }; pend.length = 0; tossDet.reset(); },
     config: c,
     get lastSampleT() { return lastT; },
   };

@@ -78,8 +78,8 @@ export const FWD_WHIFF = -2.6;     // between CLEAN and WHIFF = weak frame shot 
 // =================================================================== ENGINE v2 additions (docs/ENGINE2.md section 7)
 // Every tunable lives in one flat object (see DEFAULTS); each sim owns a copy (sim.K) that setTuning() mutates live.
 // -- flight physics (flight.js)
-export const LIFT_GAIN = 1.8, KICK_GAIN = 1.6, SKID_GAIN = 1.4, SIDE_KICK = 0.5;
-export const SIDE_SCALE = 1.0, SPIN_SCALE = 1.0, BALL_SPEED_SCALE = 1.04;
+export const LIFT_GAIN = 1.8, KICK_GAIN = 1.6, SKID_GAIN = 1.4, SIDE_KICK = 0.1;      // SIDE_KICK 0.5 made the ball jump back across its own line
+export const SIDE_SCALE = 0.4, SPIN_SCALE = 1.0, BALL_SPEED_SCALE = 1.04;
 // -- contact point -> face yaw psi (deg; + = pulled across the body): psi = G_T*clamp(-t/T_FULL) + G_F*(fwd-FWD_IDEAL) + G_L*(lat-LAT_IDEAL)
 export const G_T = 9, G_F = 2, G_L = 2.0, G_C = 0.9, PSI_MAX = 55;
 export const PSI_REF_DIST = 20, PSI_DIST_EXP = 0.2;                  // timing gain grows for short targets (volleys)
@@ -104,7 +104,7 @@ export const Z_BACK = 13.7, Z_FRONT = 11.0, MARGIN_MIN = 0.12;       // preferre
 export const PACE_PEN_FH = 0.014, PACE_PEN_BH = 0.011;               // quality loss per m/s of incoming speed above 22 (bh steadier)
 export const FH_POWER = 1.04, BH_POWER = 0.97, TX_MAX = 7.5;
 
-export const VOLLEY_SCATTER = 2.6;                                    // volleys keep their risk when the global scatter is low
+export const VOLLEY_SCATTER = 3.2;                                    // volleys keep their risk when the global scatter is low
 export const RECOVER_SPEED = 0.75;                                     // recovery run speed (share of VMAX)
 export const BACKRUN = 0.62;                                         // speed factor when running straight away from the net (lobs!)
 export const LOCK_TIME = 0.45;                                       // side is locked this long before contact
@@ -116,6 +116,10 @@ export const REPLY_W = 3.9, BISECT_GAIN = 1.0;                      // half widt
 // -- rhythm: a person swings at the ball he SEES (display delay, "the ball is beside me now"), which is systematically later than the
 //    engine's ideal moment. Each phone player has a learned offset biasMs (real ms); timing is judged around it.
 export const BIAS0 = 170, BIAS_MIN = -60, BIAS_MAX = 380;           // starting guess and limits (real ms)
+export const BACK_T = 0.16, BACK_POWER = 0.6, BACK_WAIT = 0.14;      // a weak swing earlier than BACK_T (sim s) is probably a backswing: wait this much longer (sim s) for the real one
+export const AIM_SWING_X = 3.3;                                     // swing-direction control: lateral target (m) of a full left / right swing
+// -- a skidding slice stays low: replies lose quality and pace (deg. 1 = full backspin, ankle-high ball)
+export const SLICE_IN_Q = 0.52, SLICE_IN_V = 0.22;
 export const BIAS_ADAPT = 1;                                        // 0 = never learn, 1 = normal
 export const T_FULL_PHONE = 0.165;                                  // sim s: full aim, same on the early and the late side
 // -- aim assist (humans only): the timing picks left / middle / right; the target is softly kept inside the lines

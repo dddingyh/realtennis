@@ -128,9 +128,10 @@ export class ArcadeSim2 {
   _biasSim(p) { return p.biasOn ? p.biasMs / 1000 * this.timeScale : 0; }
   /** Set the rhythm offset (real ms) of player i, e.g. from the lab's rhythm calibration. weight = how many swings it counts for. */
   setBias(i, ms, weight = 20) { const p = this.P[i]; p.biasOn = true; p.biasMs = clamp(ms, this.K.BIAS_MIN, this.K.BIAS_MAX); p.biasN = weight; }
-  _learnBias(p, tSim) {
+  _learnBias(p, tSim, power) {
     if (!p.biasOn || !this.K.BIAS_ADAPT) return;
     const r = tSim / this.timeScale * 1000;                                        // residual (real ms) of this swing
+    if (r < -160 && power < this.K.BACK_POWER) return;                             // a weak early swing is a backswing, not a habit
     if (Math.abs(r) > 300) return;                                                 // not a rhythm error
     p.biasMs = clamp(p.biasMs + this.K.BIAS_ADAPT * Math.max(0.02, 1 / (p.biasN + 4)) * clamp(r, -120, 120), this.K.BIAS_MIN, this.K.BIAS_MAX);
     p.biasN++;
@@ -295,7 +296,7 @@ export class ArcadeSim2 {
       // comparable swing is the real stroke and takes its place.
       const pv = plan.swing;
       if (src !== 'remote' || pv.src !== 'remote' || ts - pv.ts < 0.07 || !(o.supersede || power >= 0.8 * pv.power)) return true;
-      p.biasMs = pv.bias0[0]; p.biasN = pv.bias0[1]; redo = true;
+      redo = true;
     } else if (this.time - (p.lastSwingAt ?? -9) < 0.08) return false;              // only a double trigger of the same swing is dropped
     const req = (o.shot === 'topspin' || o.shot === 'flat' || o.shot === 'slice' || o.shot === 'lob') ? o.shot : 'topspin';
     const win = this._win(src);
@@ -303,11 +304,10 @@ export class ArcadeSim2 {
     const t = ts - (plan.tContact - lagUsed + this._biasSim(p) * (src === 'remote' ? 1 : 0));       // ideal swing moment = natural contact - latency + the player's own rhythm
     if (src === 'remote' && t < -win.T_MISS) { plan.tooEarly = req; p.lastSwingAt = this.time; return true; }      // most likely a backswing: the character winds up; it only counts as a miss if nothing follows
     if (t < -win.T_MISS || t > win.T_MISS_LATE) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
-    plan.swing = { ts, t, shot: req, power, src, win, bias0: [p.biasMs, p.biasN] };
-    if (src === 'remote') this._learnBias(p, t);
+    plan.swing = { ts, t, shot: req, power, src, win, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
-    const wait = src === 'remote' && t < -0.16 ? this._biasSim(p) + 0.06 : 0;
+    const wait = src === 'remote' && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
     plan.tHit = plan.tContact + wait; plan.swingRt = wait ? this._rt : Infinity;
     const tr = Math.max(this.time, plan.tHit);
     // The character starts to swing NOW (time-warped so the racket meets the ball at tr): wind-up shown from the moment the swing arrives.
@@ -1120,6 +1120,7 @@ export class ArcadeSim2 {
     const K = this.K;
     const plan = p.plan, sw = plan.swing;
     plan.resolved = true;
+    if (sw.src === 'remote') this._learnBias(p, sw.t, sw.power);
     // The ball is struck where it really is NOW (after an early swing was buffered, or a late / remote swing arrived);
     // only the timing t (judged at the swing's own time, ageMs compensated) is historical. No rewind of the ball => no teleport.
     const snap = { pos: p.pos, vel: p.vel, stamina: p.stamina };
@@ -1164,6 +1165,9 @@ export class ArcadeSim2 {
     // heavy incoming topspin kick above the shoulder is hard to handle (slice / lob much less so)
     const topIn = topspinOf(this.b.spin, B.vel.x / vInH, B.vel.z / vInH);
     const fSpin = 1 - K.SPIN_IN_K * clamp(topIn / 300, 0, 1.2) * clamp((y - 1.2) / 0.7, 0, 1) * (sw.shot === 'slice' || kind === 'lob' ? 0.35 : 1);
+    // a skidding slice: low and dead, the reply has to be lifted (another slice copes best)
+    const lowSlice = kind === 'volley' || kind === 'smash' ? 0 : clamp(-(this.lastShot && this.lastShot.by !== p.i && this.b.bounces > 0 ? this.lastShot.topRpm : 0) / 1900, 0, 1) * clamp((0.85 - y) / 0.45, 0, 1) * (sw.shot === 'slice' ? 0.45 : 1);
+    const fLow = 1 - K.SLICE_IN_Q * lowSlice;
     const fS = 0.92 + 0.08 * snap.stamina;
     let fT;
     if (at <= win.T_PERFECT) fT = 1;
@@ -1172,7 +1176,7 @@ export class ArcadeSim2 {
     const fGp = Math.max(0.15, 1 - K.PRESSURE_Q * Math.max(0, (p.incomingGp || 0) - 0.3) / 0.7);     // cramped by a deep / wide / fast incoming ball
     const fwdQ = loc.fwd + (p.biasOn ? 0.6 : 0);                                              // a phone swing always meets the ball a little deeper (transmission time): not the player's fault
     const fLate = fwdQ >= K.FWD_CLEAN ? 1 : 1 - 0.55 * clamp((K.FWD_CLEAN - fwdQ) / (K.FWD_CLEAN - K.FWD_WHIFF), 0, 1);   // contact far behind the ideal point (late swing)
-    let q = clamp(fGp * fLate * (0.1 + 0.9 * setv) * fPace * fH * fS * fT * fSpin, 0, 1);
+    let q = clamp(fGp * fLate * (0.1 + 0.9 * setv) * fPace * fH * fS * fT * fSpin * fLow, 0, 1);
     const mishit = label === 'wide' ? 'wide' : (fwdQ < K.FWD_CLEAN ? 'frame' : (reachT > 0.8 ? 'stretch' : null));
     // ---- shot spec: type, pace, spin, depth
     const power = sw.power;
@@ -1214,6 +1218,7 @@ export class ArcadeSim2 {
       speed = params.speed * (0.8 + 0.2 * q) * (isDrop ? 1 : sideF);
       if (!isDrop) speed += (kind === 'volley' ? 0.26 : 0.1) * Math.max(0, vIn - 12);
       if (p.chance && !isDrop) speed *= 1 + K.CHANCE_PACE * clamp((power - 0.45) / 0.35, 0, 1);
+      speed *= 1 - K.SLICE_IN_V * lowSlice;
       if (label === 'wide') speed *= 1 - 0.2 * uW;
       speed = Math.max(speed, 8);
     }
@@ -1222,11 +1227,13 @@ export class ArcadeSim2 {
     const parts = this._psiParts(p, side, locD, t, B.pos, tz);
     let psi = parts.psi;
     if (kind === 'volley' && setv >= 0.8 && !isDrop) psi = clamp(psi * 1.2, -K.PSI_MAX, K.PSI_MAX);    // a set volley opens sharper angles
-    const tg = this._targetFromPsi(p, side, B.pos, psi, tz);
+    const byDir = sw.dirX !== null && sw.dirX !== undefined;                                      // swing-direction control: the timing only decides the quality
+    if (byDir) psi = clamp(this._psiForTarget(p, side, B.pos, sw.dirX * K.AIM_SWING_X * p.facing, tz), -K.PSI_MAX, K.PSI_MAX);
+    const tg = byDir ? { x: sw.dirX * K.AIM_SWING_X * p.facing } : this._targetFromPsi(p, side, B.pos, psi, tz);
     let tx = clamp(tg.x, -K.TX_MAX, K.TX_MAX);
     if (kind === 'lob') tx = clamp(tx, -K.TX_MAX, K.TX_MAX) * 0.9;
     if (isDrop) tx *= 0.8;
-    if (p.human) tx = this._assist(tx);
+    if (p.human && !byDir) tx = this._assist(tx);
     if (save) tx = clamp(tx * 0.6, -2.3, 2.3);
     const aim = clamp(tx / K.AIM_X, -1, 1);
     const sideW = this._sideSpin(p, kindKey, psi, power) * (isDrop ? 0.4 : 1);
@@ -1264,7 +1271,7 @@ export class ArcadeSim2 {
     const contact = { fwd: loc.fwd, lat: loc.lat, h: B.pos.y };
     const extra = {
       topRpm: top / RPM_, sideRpm: sideW / RPM_, curveM: sol.curveM, contact, face: psi, dirChange, dirK, netClear: sol.netClear,
-      bounceApex: sol.bounceApex, psi: parts, save, sev,
+      bounceApex: sol.bounceApex, psi: parts, save, sev, dirX: byDir ? sw.dirX : null, meta: sw.meta,
     };
     const shot = {
       by: p.i, shot: shotName, side, timing: label, timingMs: Math.round(t * 1000), dir: clamp(t / tF, -1, 1), aim,

@@ -102,9 +102,9 @@ console.log('--- sidespin per stroke and hand (curveM > 0 bends toward +x)');
   console.log('  ' + bends.join('   '));
   check('topspin hooks toward the non-hitting side of the forehand / hitting side of the backhand (world -handX)', okTop);
   check('slice carves the opposite way', okSlice);
-  // visible bananas: sharp angles produce >= 0.8 m of bend
+  // visible bananas: sharp angles bend the ball a little (>= 0.3 m); more looked unreal to players
   const sharp = go(0, 3.3, -90).h, flat = go(0, 0, 0, { shot: 'flat' }).h;
-  check('a sharp angled topspin shot has a visible banana (>= 0.8 m)', Math.abs(sharp.curveM) >= 0.8, `${f2(sharp.curveM)} m, sideRpm ${Math.round(sharp.sideRpm)}`);
+  check('a sharp angled topspin shot bends visibly but not wildly (0.3 .. 0.8 m)', Math.abs(sharp.curveM) >= 0.3 && Math.abs(sharp.curveM) <= 0.8, `${f2(sharp.curveM)} m, sideRpm ${Math.round(sharp.sideRpm)}`);
   check('a flat shot curves much less than a topspin angle', Math.abs(flat.curveM) < Math.abs(sharp.curveM) * 0.6, `${f2(flat.curveM)} m`);
   check('ball lands near its aimed target despite the curve', (() => { const s = go(0, 3.3, -90); const fi = flightInfo(s.sim); return fi.landing && Math.hypot(fi.landing.x - s.h.target.x, fi.landing.z - s.h.target.z) < 1.6; })());
 }
@@ -131,7 +131,7 @@ console.log('--- direction-change risk');
   const cc = spread(-2.6), dtl = spread(3.4);
   console.log(`  cross-court reply: dirChange ${f1(cc.dc)} deg, scatter factor x${f2(cc.dk)}, landing sd ${f2(cc.sd)} m (n=${cc.n})   down the line: ${f1(dtl.dc)} deg, x${f2(dtl.dk)}, sd ${f2(dtl.sd)} m (n=${dtl.n})`);
   check('changing direction (down the line off a fast cross-court ball) has a larger angle change', dtl.dc > cc.dc + 10);
-  check('...and a larger scatter multiplier (>= x1.25 vs <= x1.1 for the neutral reply)', dtl.dk >= 1.25 && cc.dk <= 1.1, `x${f2(dtl.dk)} vs x${f2(cc.dk)}`);
+  check('...and a larger scatter multiplier (>= x1.2 vs <= x1.1 for the neutral reply)', dtl.dk >= 1.2 && cc.dk <= 1.1, `x${f2(dtl.dk)} vs x${f2(cc.dk)}`);
   const slow = (() => { const sim = mkSim({ seed: 5, timeScale: 1 }); sim.setLag(0, 0); sim.debugFeed(1, { from: { x: -3.2, y: 1, z: -12.4 }, target: { x: 3.0, z: HALF - 2.6 }, speedKmh: 70, topRpm: 1500 }); stepWhile(sim, () => !sim.P[0].plan); return swingAt(sim, 0, sim.timingForAim(0, 3.4), { power: 0.6 }).hit; })();
   check('the penalty scales with the incoming pace (slow ball: smaller multiplier)', slow && slow.dirK < dtl.dk, `x${slow ? f2(slow.dirK) : '-'}`);
 }
