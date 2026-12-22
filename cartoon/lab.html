@@ -37,6 +37,12 @@
     <h3>上一拍 <span id="rdWho" class="muted"></span></h3>
     <div id="readout" class="grid2"></div>
   </section>
+  <section class="card" id="pathCard" hidden>
+    <h3>你的动作 <span id="pathWhat" class="muted"></span></h3>
+    <canvas id="pathCv" width="500" height="260"></canvas>
+    <div id="pathTxt" class="muted small"></div>
+    <div class="small"><span style="color:#5b7fa6">━ 拉拍</span>　<span style="color:#ffc857">━ 拍头下沉</span>　<span style="color:#66d98a">━ 前挥</span>　● 击球</div>
+  </section>
   <section class="card">
     <h3>统计</h3>
     <div id="stats" class="grid2"></div>
@@ -45,7 +51,7 @@
     <h3>叠加显示</h3>
     <div id="overlays" class="checks"></div>
   </section>
-  <section class="card">
+  <section class="card" id="modeCard">
     <h3>模式设置</h3>
     <div id="modePanel"></div>
   </section>

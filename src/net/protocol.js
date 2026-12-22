@@ -41,7 +41,9 @@ export function sanitize(m) {
         speedDps: optNum(m.speedDps, 0, 5000), supersede: m.supersede === true ? true : undefined, prep: m.prep === true ? true : undefined, ref: optNum(m.ref, 0, 5000),
         // headings in the phone's own yaw frame (deg) + path / face elevation: swing direction and lab diagnostics
         rise: optNum(m.rise, -90, 90), face: optNum(m.face, -90, 90), head: optNum(m.head, -720, 720), headA: optNum(m.headA, -720, 720), headE: optNum(m.headE, -720, 720), vdir: optNum(m.vdir, -720, 720), epoch: optNum(m.epoch, 0, 1e6), rev: optNum(m.rev, 0, 1e6),      // rev: recogniser revision of the phone page (a cached old page has none)
-        grip: Array.isArray(m.grip) && m.grip.length === 3 && m.grip.every(Number.isFinite) ? m.grip.map((x) => clamp(x, -1, 1)) : undefined };
+        grip: Array.isArray(m.grip) && m.grip.length === 3 && m.grip.every(Number.isFinite) ? m.grip.map((x) => clamp(x, -1, 1)) : undefined,
+        overhead: m.overhead === true ? true : undefined,
+        path: Array.isArray(m.path) && m.path.length <= 40 && m.path.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) ? m.path.map((p) => p.map((x) => clamp(Math.round(x), -720, 720))) : undefined };
     case 'swingpre': return { t: 'swingpre', ts: num(m.ts) };      // the beginning of a swing (~100 ms before its peak)
     case 'swingrej': return { t: 'swingrej', ts: num(m.ts), speedDps: clamp(num(m.speedDps), 0, 20000), why: ['weak', 'busy', 'shake'].includes(m.why) ? m.why : '' };   // a movement that was NOT taken for a swing (diagnostics)
     case 'btn': {

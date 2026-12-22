@@ -20,6 +20,7 @@
 //   -> event.dir (timing based: negative = early) mirrored by stroke side and handedness
 //   (a right-hander's forehand pulls LEFT when early; backhand and left-handers mirror it).
 import { AimTracker } from './aim.js';
+import { StrokeModel, loadStrokes } from './stroke.js';
 
 const SERVE_PHASES = new Set(['serve-prep', 'serving']);
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -32,6 +33,8 @@ export class RemoteAdapter {
     this.timingOffsetMs = timingOffsetMs; this.maxAgeMs = maxAgeMs; this.log = log;
     this.aimMode = aimMode;          // 'timing': early / late decides the direction; 'swing': the direction of the swing does (aim.js)
     this.tracker = tracker || new AimTracker();
+    this.model = new StrokeModel(loadStrokes());      // the player's own recorded strokes (empty: the phone's default rules decide)
+    this.mute = false;               // true: swings are reported to onMotion but do not reach the game (stroke recording)
     this.onMotion = null;            // lab hook: (msg, dirX) for every swing / onset / rejected movement
     this.override = null;            // forced shot type (hold-to-force chips on the phone)
     this.hand = 'R';                 // from the phone's hello; the sim's own player.hand wins when present
@@ -63,6 +66,7 @@ export class RemoteAdapter {
 
   _swing(msg) {
     if (this.paused) return;
+    if (msg.path && this.model.size) { const d = this.model.decide(msg.side, msg.path, msg); msg = { ...msg, shot: d.shot === 'smash' ? 'flat' : d.shot, overhead: d.shot === 'smash', by: d.by }; }
     const shot = this.override || msg.shot;
     const ageMs = this._ageMs(msg);
     const forced = !!this.override && this.override !== msg.shot;
@@ -71,7 +75,7 @@ export class RemoteAdapter {
     const dirX = this.tracker.aim(msg);
     if (this.onMotion) this.onMotion(msg, dirX);
     const sim = this.sim;
-    if (!sim || typeof sim.swing !== 'function') return;
+    if (this.mute || !sim || typeof sim.swing !== 'function') return;
     sim.swing(this.i, {
       shot, power: fin(msg.power) ? clamp(msg.power, 0, 1) : 0.6, ageMs, source: 'remote',
       side: msg.side === 'fh' || msg.side === 'bh' ? msg.side : 'auto', conf: msg.conf,

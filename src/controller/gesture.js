@@ -326,7 +326,21 @@ export function createRecognizer(opts = {}) {
     // grip check: in a fast swing the phone is pulled toward the body; held like a racket (top edge outward) that is device -y
     let gr = [0, 0, 0]; for (let i = Math.max(0, ci - 1); i <= Math.min(buf.length - 1, ci + 1); i++) if (buf[i].ga && norm(buf[i].ga) > 1) gr = add(gr, unit(buf[i].ga));
     const grip = norm(gr) > 0.5 ? unit(gr).map((x) => Math.round(x * 10) / 10) : null;
-    return { grip, clipped, tipV, tipRise, tipFace, head, headA, headE, vdir, epoch, yaw, rise, face, roll, dur, peak: c.w, dtPk, vH, vUp: v[2], aimDeg, aimOk, squareDeg, wobble, rough, nonMono, follow, readyHow, readyMs };
+    // ---- the whole swing on a fixed time grid ending at contact (see cartoon/src/input/stroke.js): heading, elevation, face opening
+    let path = null;
+    if (cfg.path) {
+      const { n: N, ms } = cfg.path, tc = c.t + dtPk, sg = yaw >= 0 ? 1 : -1, sf = n[0] * tip[0] + n[1] * tip[1] + n[2] * tip[2] >= 0 ? 1 : -1;
+      const S = []; let last = null;
+      for (let i = buf.length - 1; i >= 0 && buf[i].t > tc - N * ms - 60; i--) {
+        const l = qrot(buf[i].q, [0, 1, 0]), m = qrot(buf[i].q, [0, 0, 1]); let h = Math.hypot(l[0], l[1]) > 0.12 ? Math.atan2(l[1], l[0]) / DEG : last;
+        if (h === null) h = 0; if (last !== null) h = last + (((h - last + 180) % 360 + 360) % 360 - 180); last = h;
+        S.push([buf[i].t, h, Math.asin(clamp(l[2], -1, 1)) / DEG, Math.asin(clamp(sf * m[2], -1, 1)) / DEG]);
+      }
+      S.reverse();
+      const at = (t) => { let k = 1; while (k < S.length - 1 && S[k][0] < t) k++; const a = S[k - 1] || S[0], b = S[k] || a, u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0]), 0, 1.5) : 0; return [1, 2, 3].map((q) => a[q] + (b[q] - a[q]) * u); };
+      if (S.length > 3) { const z = at(tc); path = []; for (let i = N - 1; i >= 0; i--) { const v = at(tc - i * ms); path.push([Math.round(sg * (v[0] - z[0])), Math.round(v[1]), Math.round(v[2])]); } }
+    }
+    return { path, grip, clipped, tipV, tipRise, tipFace, head, headA, headE, vdir, epoch, yaw, rise, face, roll, dur, peak: c.w, dtPk, vH, vUp: v[2], aimDeg, aimOk, squareDeg, wobble, rough, nonMono, follow, readyHow, readyMs };
   }
 
   function headAxisDev() {

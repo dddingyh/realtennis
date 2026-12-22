@@ -57,5 +57,15 @@ The real player landed left / right as asked in only 38 % of the balls: he did n
 delay and engine. Same movements, old code -> new code: ball struck by the real stroke 4 % -> 100 %, stroke side 83 % -> 100 %, shot type 13 % -> 100 %,
 left / right 53 % -> 97 %. (Take-back and stroke shapes are still assumptions; only peak rates and spacing come from the recording.)
 
+## Fourth pass: the whole swing instead of one instant
+14. `cartoon/src/input/stroke.js`: every swing carries its path (heading, elevation, face opening; 21 points, 40 ms apart, ending at contact). Take-back,
+    racket head drop, climb / fall and overhead preparation are measured; `classifyPath` decides from them. Two families: racket strokes (the head tilts a
+    lot: the path decides) and arm strokes (the head hardly tilts: the measured hand travel decides, as long as the accelerometer did not clip).
+    A phone cannot track its position: double integration drifts within a second and hard swings clip the sensor.
+15. Personal model (lab: ③ 教它认识我的动作): 7 strokes x 4 recordings, DTW nearest neighbours per side, used only where it beats the rules in a
+    leave-one-out test and is clear; otherwise the rules decide. Stored in `realtennis.strokes`, shared by lab and game.
+    Published single-sensor studies: forehand / backhand / serve 93-97 %, topspin against slice ~80 %; backhand slice path 15-25 deg downward.
+    Synthetic strokes (`tests/real_strokes.mjs`, key poses are assumptions): rules 93-100 %, unusual styles 75 % -> 96 % with recordings.
+
 ## Tests
-`tests/swingdir.test.mjs` (bounce, swing direction, centre tracking, weak backswings, slice), `tests/control.mjs` (placement, saves, matches on the modelled phone), `tests/backswing.test.mjs`, `tests/drill.test.mjs`, `tests/lab_e2e.mjs` (browser, ~100 s).
+`tests/stroke.test.mjs`, `tests/teach_e2e.mjs` (browser, ~90 s), `tests/swingdir.test.mjs` (bounce, swing direction, centre tracking, weak backswings, slice), `tests/control.mjs` (placement, saves, matches on the modelled phone), `tests/backswing.test.mjs`, `tests/drill.test.mjs`, `tests/lab_e2e.mjs` (browser, ~100 s).

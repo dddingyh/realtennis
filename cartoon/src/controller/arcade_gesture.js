@@ -11,6 +11,7 @@
 //     whenever the features are unreliable the shot defaults to topspin.
 // No calibration is needed. Output events: {type:'swing', shot, side, power, conf, ts, speedDps, lift, spin, ...diagnostics}.
 import { createRecognizer } from '../../../src/controller/gesture.js';
+import { classifyPath, GRID_MS, GRID_N } from '../input/stroke.js';
 
 export const ARCADE = Object.freeze({
   // recognizer options (see gesture.js DEFAULTS)
@@ -91,10 +92,10 @@ export function classifyShape({ rise, face = 0, peak, vH }, c = ARCADE) {
 export function toSwingMessage(ev, { clockOffsetMs = 0, adjustMs = 0, override = null } = {}) {
   const forced = !!override && override !== ev.shot;
   return {
-    t: 'swing', rev: 2, shot: override || ev.shot, side: ev.side, power: ev.power, conf: override ? 1 : ev.conf,
+    t: 'swing', rev: 3, shot: override || ev.shot, side: ev.side, power: ev.power, conf: override ? 1 : ev.conf,
     ts: ev.ts + clockOffsetMs - adjustMs, speedDps: ev.speedDps, supersede: ev.supersede ? true : undefined, prep: ev.prep ? true : undefined, ref: ev.ref || undefined,
     // a forced shot type: let the game use that type's own lift / spin instead of the measured ones
-    rise: ev.rise, face: ev.face, head: ev.head, headA: ev.headA, headE: ev.headE, vdir: ev.vdir, epoch: ev.epoch, grip: ev.grip || undefined,      // swing direction + diagnostics
+    rise: ev.rise, face: ev.face, head: ev.head, headA: ev.headA, headE: ev.headE, vdir: ev.vdir, epoch: ev.epoch, grip: ev.grip || undefined, path: ev.path || undefined, overhead: ev.overhead || undefined,      // swing direction + diagnostics
     lift: forced ? undefined : ev.lift, spin: forced ? undefined : ev.spin,
   };
 }
@@ -143,7 +144,7 @@ export function createArcadeGesture(opts = {}) {
     refractoryMs: c.refractoryMs, dropFrac: c.dropFrac, forceMult: c.forceMult, preRollMs: c.preRollMs, quietAbortMs: c.quietAbortMs,
   };
   for (const k of ['hand', 'accSign', 'rotUnit', 'calibration']) if (opts[k] !== undefined) ro[k] = opts[k];   // undefined would override the recogniser defaults
-  ro.seq = c.seq !== false; ro.reopen = c.reopen !== false; ro.ref = opts.ref;
+  ro.seq = c.seq !== false; ro.reopen = c.reopen !== false; ro.ref = opts.ref; ro.path = c.path === false ? null : { n: GRID_N, ms: GRID_MS };
   const rec = createRecognizer(ro);
   // swing onset: |omega| rises through onsetDps -> {type:'pre'}: the game can react ~100 ms before the peak is known
   let onArm = true, onPk = 0, lastPre = -Infinity;
@@ -201,14 +202,15 @@ export function createArcadeGesture(opts = {}) {
       for (let k = pend.length - 1; k >= 0; k--) if (Math.abs(pend[k].t - ev.ts) < 90) pend.splice(k, 1);
       lastSwingTs = ev.ts;
       const f = ev.feat || {};
-      const cl = classifyShape({ rise: f.tipRise, face: f.tipFace, peak: f.peak, vH: 1 }, c);
+      const cl = f.path && f.peak >= c.unsurePeakDps ? { unsure: false, ...classifyPath(f.path, { rise: f.tipRise, face: f.tipFace, peak: f.peak }) } : classifyShape({ rise: f.tipRise, face: f.tipFace, peak: f.peak, vH: 1 }, c);
+      const overhead = cl.shot === 'smash'; if (overhead) cl.shot = 'flat';
       const sideConf = clamp(Math.abs(f.yaw || 0) / ((f.peak || 1) + 1e-9), 0, 1);
       const conf = r2(cl.unsure ? 0.35 : clamp(0.55 + cl.margin / 12, 0.55, 1) * Math.sqrt(Math.max(sideConf, 0.25)));
       const swing = {
         type: 'swing', shot: cl.shot, side: ev.side, power: powerFromPeak(ev.speedDps, c, ev.ref), prep: !!ev.prep, ref: ev.ref, conf, ts: ev.ts,
         speedDps: ev.speedDps, lift: ev.lift, spin: ev.spin, supersede: !!ev.supersede,
         // diagnostics (not sent): path elevation, face elevation, recogniser's own opinion, delay between peak and emit
-        rise: f.tipRise, face: f.tipFace, head: f.head, headA: f.headA, headE: f.headE, vdir: f.vdir, epoch: f.epoch, grip: f.grip, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
+        rise: f.tipRise, face: f.tipFace, head: f.head, headA: f.headA, headE: f.headE, vdir: f.vdir, epoch: f.epoch, grip: f.grip, path: f.path, overhead, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
       };
       stats.swings++; stats.delays.push(swing.emitDelayMs);
       out.push(swing);

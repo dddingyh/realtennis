@@ -1,6 +1,7 @@
 // Lab drills (DOM-free, tested by tests/drill.test.mjs):
 //   'calib'  the player just swings when it feels right -> average offset -> sim.setBias
 //   'aim'    the lab asks for left / middle / right -> how often does the ball go there, and why not
+import { pathFeatures } from '../input/stroke.js';
 const med = (a) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]); };
 const spread = (a) => { const m = med(a); return 1.48 * med(a.map((x) => Math.abs(x - m))); };
 // mean without outliers: steadier than the median for ~12 swings, still immune to a stray one
@@ -51,7 +52,7 @@ export class Drill {
     if (p.plan) c.tIdeal = p.plan.tContact + this.sim._biasSim(p);
     const r = (x) => (Number.isFinite(x) ? Math.round(x) : null);
     const dt = c.tIdeal === undefined ? null : r(((this.sim.time - c.tIdeal) / this.sim.timeScale) * 1000 - (m.ageMs || 0) + p.lagMs);
-    if (m.t === 'swing') c.log.push(['s', dt, r(m.speedDps), m.side, m.shot, r(m.rise), r(m.face), r(m.head), r(m.vdir), r(m.headA), r(m.headE), dirX === null ? null : +dirX.toFixed(2), (m.supersede ? 1 : 0) + (m.prep ? 2 : 0), r(m.ref), m.grip || null]);
+    if (m.t === 'swing') c.log.push(['s', dt, r(m.speedDps), m.side, m.shot, r(m.rise), r(m.face), r(m.head), r(m.vdir), r(m.headA), r(m.headE), dirX === null ? null : +dirX.toFixed(2), (m.supersede ? 1 : 0) + (m.prep ? 2 : 0), r(m.ref), m.grip || null, m.path ? Object.values(pathFeatures(m.path)) : null]);
     else if (m.t === 'swingpre') c.log.push(['p', dt]);
     else if (m.t === 'swingrej') c.log.push(['r', dt, r(m.speedDps), m.why]);
   }

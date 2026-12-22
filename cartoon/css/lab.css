@@ -51,3 +51,4 @@ input[type=range]{width:100%;accent-color:var(--acc);height:16px;margin:0}
 #cue.good #cueBig,#cue.good #cueSub{color:var(--good)}#cue.bad #cueBig,#cue.bad #cueSub{color:var(--warn)}
 .res{margin-top:6px;padding:6px 8px;border-radius:6px;background:#0d131a}
 .res b{color:var(--acc)}
+#pathCv{display:block;width:100%;border-radius:6px}

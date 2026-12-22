@@ -212,7 +212,12 @@ function startSensors() {
     simTimer = setInterval(() => {
       const n = performance.now();
       const ms = Math.min(100, Math.max(1, Math.round(n - simLast))); simLast += ms;
-      const batch = phoneSim.advance(ms);
+      let batch = phoneSim.advance(ms);
+      if (S.playing) {                                     // tests: a recorded / generated sample list instead of the built-in generator
+        const P = S.playing; if (P.t0 === undefined) P.t0 = phoneSim.tick; batch = [];
+        while (P.i < P.samples.length && P.samples[P.i].t + P.t0 <= phoneSim.tick) { const s = P.samples[P.i++]; batch.push({ ...s, t: s.t + P.t0 }); }
+        if (P.i >= P.samples.length) S.playing = null;
+      }
       S.clockOffset = n - phoneSim.tick;                   // sample timeline (ms ticks) -> performance.now()
       for (const s of batch) { lastSampleAt = n; feed(s); }
     }, 16);
@@ -462,6 +467,7 @@ function bindSim() {
     else if (k === 'n' && S.mode === 'play') $('sim-net').click();
     else if (k === 'p' && S.mode === 'play') $('btn-pause').click();
   });
+  window.__ctl.play = (samples) => { S.playing = { samples, i: 0 }; };
   window.__ctl.swing = swing; window.__ctl.lift = lift;
   Object.defineProperty(window.__ctl, 'phoneSim', { get: () => phoneSim });
 }
