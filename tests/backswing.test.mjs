@@ -22,7 +22,7 @@ function rally({ maxDps, S, hz, seed, gcfg = {}, sides = ['fh', 'bh', 'fh', 'fh'
   return { rej: g.stats.shakeRejected, det, last, n: tr.length, extra: ev.length - det, lead };
 }
 const T = {};
-for (const [name, gcfg] of [['before', { reopen: false }], ['now', {}]]) for (const maxDps of [450, 700, 900]) {
+for (const [name, gcfg] of [['before', { reopen: false, seq: false }], ['now', {}]]) for (const maxDps of [450, 700, 900]) {
   const r = T[name + maxDps] = { det: 0, n: 0, extra: 0, lead: [] };
   for (const S of [0.9, 1.2]) for (const hz of [60, 100]) for (const seed of [1, 2, 3, 4]) { const q = rally({ maxDps, S, hz, seed, gcfg }); r.det += q.det; r.n += q.n; r.extra += q.extra; r.rej = (r.rej || 0) + q.rej; r.lead.push(...q.lead); }
   console.log(`  ${name.padEnd(7)} backswing up to ${maxDps} deg/s: real strokes detected ${r.det}/${r.n}, backswing events ${r.extra}, shake-guard rejections ${r.rej}, onset ${pct(r.lead, 0.5)?.toFixed(0)} ms before the peak (p10 ${pct(r.lead, 0.1)?.toFixed(0)})`);

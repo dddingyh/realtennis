@@ -304,11 +304,14 @@ export class ArcadeSim2 {
     const t = ts - (plan.tContact - lagUsed + this._biasSim(p) * (src === 'remote' ? 1 : 0));       // ideal swing moment = natural contact - latency + the player's own rhythm
     if (src === 'remote' && t < -win.T_MISS) { plan.tooEarly = req; p.lastSwingAt = this.time; return true; }      // most likely a backswing: the character winds up; it only counts as a miss if nothing follows
     if (t < -win.T_MISS || t > win.T_MISS_LATE) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
-    plan.swing = { ts, t, shot: req, power, src, win, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
+    // the phone thinks this was only the take-back / loop (slower than usual, or turning the other way): give the stroke a moment to follow
+    const prep = src === 'remote' && !!(o.prep || ((o.side === 'fh' || o.side === 'bh') && o.side !== plan.side && !redo));
+    plan.swing = { ts, t, shot: req, power, src, win, prep, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
     const wait = src === 'remote' && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
-    plan.tHit = plan.tContact + wait; plan.swingRt = wait ? this._rt : Infinity;
+    plan.tHit = plan.tContact + wait; plan.swingRt = wait || prep ? this._rt : Infinity;
+    if (prep) plan.tHit = Math.max(plan.tHit, Math.min(this.time + this.K.PREP_WAIT, plan.tContact + this._biasSim(p) + 0.2));
     const tr = Math.max(this.time, plan.tHit);
     // The character starts to swing NOW (time-warped so the racket meets the ball at tr): wind-up shown from the moment the swing arrives.
     p.sw = { tr, kind, shot: kind === 'volley' || kind === 'smash' ? kind : req, side: plan.side, dpre: clamp(tr - this.time + 0.1, 0.1, 0.9), done: false, whiff: false, t0: redo && p.sw ? p.sw.t0 : this.time };
@@ -1120,7 +1123,7 @@ export class ArcadeSim2 {
     const K = this.K;
     const plan = p.plan, sw = plan.swing;
     plan.resolved = true;
-    if (sw.src === 'remote') this._learnBias(p, sw.t, sw.power);
+    if (sw.src === 'remote' && !sw.prep) this._learnBias(p, sw.t, sw.power);
     // The ball is struck where it really is NOW (after an early swing was buffered, or a late / remote swing arrived);
     // only the timing t (judged at the swing's own time, ageMs compensated) is historical. No rewind of the ball => no teleport.
     const snap = { pos: p.pos, vel: p.vel, stamina: p.stamina };
@@ -1271,7 +1274,7 @@ export class ArcadeSim2 {
     const contact = { fwd: loc.fwd, lat: loc.lat, h: B.pos.y };
     const extra = {
       topRpm: top / RPM_, sideRpm: sideW / RPM_, curveM: sol.curveM, contact, face: psi, dirChange, dirK, netClear: sol.netClear,
-      bounceApex: sol.bounceApex, psi: parts, save, sev, dirX: byDir ? sw.dirX : null, meta: sw.meta,
+      bounceApex: sol.bounceApex, psi: parts, save, sev, dirX: byDir ? sw.dirX : null, meta: sw.meta, req: sw.shot,
     };
     const shot = {
       by: p.i, shot: shotName, side, timing: label, timingMs: Math.round(t * 1000), dir: clamp(t / tF, -1, 1), aim,

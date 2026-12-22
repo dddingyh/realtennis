@@ -51,7 +51,7 @@ export class Drill {
     if (p.plan) c.tIdeal = p.plan.tContact + this.sim._biasSim(p);
     const r = (x) => (Number.isFinite(x) ? Math.round(x) : null);
     const dt = c.tIdeal === undefined ? null : r(((this.sim.time - c.tIdeal) / this.sim.timeScale) * 1000 - (m.ageMs || 0) + p.lagMs);
-    if (m.t === 'swing') c.log.push(['s', dt, r(m.speedDps), m.side, m.shot, r(m.rise), r(m.face), r(m.head), r(m.vdir), r(m.headA), r(m.headE), dirX === null ? null : +dirX.toFixed(2), m.epoch]);
+    if (m.t === 'swing') c.log.push(['s', dt, r(m.speedDps), m.side, m.shot, r(m.rise), r(m.face), r(m.head), r(m.vdir), r(m.headA), r(m.headE), dirX === null ? null : +dirX.toFixed(2), (m.supersede ? 1 : 0) + (m.prep ? 2 : 0), r(m.ref), m.grip || null]);
     else if (m.t === 'swingpre') c.log.push(['p', dt]);
     else if (m.t === 'swingrej') c.log.push(['r', dt, r(m.speedDps), m.why]);
   }
@@ -60,7 +60,7 @@ export class Drill {
     const c = this.cur; if (!c || !this.kind) return null;
     if (e.type === 'hit' && e.by === 0 && !c.hit) {
       const ts = this.sim.timeScale;
-      Object.assign(c, { hit: true, side: e.side, timing: Math.round((e.timingMs || 0) / ts), shot: e.shot, power: +(e.power || 0).toFixed(2), save: !!e.save, dirX: Number.isFinite(e.dirX) ? +e.dirX.toFixed(2) : null, bias: Math.round(this.sim.P[0].biasMs), kmh: Math.round(e.speedKmh || 0) });
+      Object.assign(c, { hit: true, side: e.side, timing: Math.round((e.timingMs || 0) / ts), shot: e.shot, power: +(e.power || 0).toFixed(2), save: !!e.save, req: e.req, dirX: Number.isFinite(e.dirX) ? +e.dirX.toFixed(2) : null, bias: Math.round(this.sim.P[0].biasMs), kmh: Math.round(e.speedKmh || 0) });
       if (this.kind === 'calib') return this._settle();
     } else if (e.type === 'whiff' && e.by === 0 && !c.hit) { c.whiff = e.reason; return this._settle(); }
     else if (c.hit && e.type === 'net' && !e.cord) { c.net = true; return this._settle(); }

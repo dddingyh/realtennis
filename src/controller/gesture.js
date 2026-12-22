@@ -10,7 +10,8 @@
 //
 // SAMPLES: { t (ms, monotonic), acc:{x,y,z} m/s2 (no gravity, optional), accG:{x,y,z} m/s2 (with gravity;
 //   at rest reads +9.81 along world-up, W3C convention), rot:{alpha,beta,gamma} deg/s }.
-//   Device frame: x right of screen, y toward top of screen, z out of screen; omega = (beta, gamma, alpha).
+//   Device frame: x right of screen, y toward top of screen, z out of screen; omega = (alpha, beta, gamma): that is what the spec says
+//   today and what Chromium, WebKit and Firefox have always delivered (older spec texts had alpha = z, beta = x, gamma = y).
 //
 // EVENTS: {type:'tilt', x, z}  and  {type:'swing', shot, side, power, conf, ts, aimX, lift, spin, exec, speedDps, feat}
 //   analog fields (DESIGN.md 6.2): aimX -1..1 face direction at contact vs. ready-pose heading (+ = player's right;
@@ -74,6 +75,8 @@ export const DEFAULTS = Object.freeze({
   accSign: 1,          // -1 for platforms whose accelerationIncludingGravity has inverted sign (older iOS)
   rotUnit: 'auto',     // 'deg' | 'rad' | 'auto'
   reopen: false,       // true: a comparable swing in the OPPOSITE direction may open during the refractory period (backswing, then the real stroke)
+  seq: false,          // true: peak-sequence detector (see seqStep): take-back, loop and stroke of one flowing movement are separate peaks
+  seqMs: 700, seqDip: 0.72, seqAgain: 0.62,
   reopenFrac: 0.8,     // ... it must reach this share of the previous peak
 });
 
@@ -138,7 +141,7 @@ export function createRecognizer(opts = {}) {
   function degPerSecOf(rot) {
     if (!rot) return [0, 0, 0];
     const k = (rotUnit === 'rad' ? 1 : DEG);
-    return [(rot.beta || 0) * k, (rot.gamma || 0) * k, (rot.alpha || 0) * k];
+    return [(rot.alpha || 0) * k, (rot.beta || 0) * k, (rot.gamma || 0) * k];
   }
 
   // ---------- classification ----------
@@ -309,7 +312,21 @@ export function createRecognizer(opts = {}) {
     const h0 = hd(c), head = h0 === null ? null : h0 + yaw * dtPk / 1000;      // racket axis at contact
     const headA = hd(buf[i25]), headE = hd(buf[buf.length - 1]);                // ... where the forward swing began, and at the moment of emission
     const vdir = vH > 0.4 ? Math.atan2(v[1], v[0]) / DEG : null;                // direction the hand moves at contact
-    return { head, headA, headE, vdir, epoch, yaw, rise, face, roll, dur, peak: c.w, dtPk, vH, vUp: v[2], aimDeg, aimOk, squareDeg, wobble, rough, nonMono, follow, readyHow, readyMs };
+    // path of the racket head from the gyro alone (omega x racket axis): the accelerometer clips at 8 g in a real swing, the gyro does not
+    let tip = [0, 0, 0];
+    for (let i = Math.max(0, ci - 1); i <= Math.min(buf.length - 1, ci + 1); i++) { const l = qrot(buf[i].q, [0, 1, 0]), wv = cross(buf[i].ww, l); tip = add(tip, scale(wv, 1 / 3)); }
+    // a real, hard swing clips the accelerometer: use the gyro path then, the integrated hand path otherwise
+    // (clipping shows as several samples stuck at exactly the same large value)
+    let clipped = false, top = 0, topN = 0;
+    for (let i = Math.max(0, startIdx - 3); i <= ci; i++) { const m = buf[i].am; if (m > 35 && Math.abs(m - top) < 0.004 * m) topN++; else if (m > top) { top = m; topN = 1; } }
+    clipped = topN >= 2;
+    if (!clipped && vH > 0.45) tip = v;
+    const tipV = norm(tip), tipRise = Math.atan2(tip[2], Math.hypot(tip[0], tip[1]) + 1e-9) / DEG;
+    const tipFace = Math.asin(clamp((n[0] * tip[0] + n[1] * tip[1] + n[2] * tip[2] >= 0 ? 1 : -1) * n[2], -1, 1)) / DEG;
+    // grip check: in a fast swing the phone is pulled toward the body; held like a racket (top edge outward) that is device -y
+    let gr = [0, 0, 0]; for (let i = Math.max(0, ci - 1); i <= Math.min(buf.length - 1, ci + 1); i++) if (buf[i].ga && norm(buf[i].ga) > 1) gr = add(gr, unit(buf[i].ga));
+    const grip = norm(gr) > 0.5 ? unit(gr).map((x) => Math.round(x * 10) / 10) : null;
+    return { grip, clipped, tipV, tipRise, tipFace, head, headA, headE, vdir, epoch, yaw, rise, face, roll, dur, peak: c.w, dtPk, vH, vUp: v[2], aimDeg, aimOk, squareDeg, wobble, rough, nonMono, follow, readyHow, readyMs };
   }
 
   function headAxisDev() {
@@ -412,8 +429,45 @@ export function createRecognizer(opts = {}) {
     }
   }
 
+  // Peak-sequence detector. Every clear peak of |omega| (it fell to dropFrac of the peak) is a candidate:
+  //   first peak of a movement          -> swing
+  //   a later, faster one               -> swing with supersede (the earlier one was the take-back or the loop)
+  //   a slower one turning the other way, at least seqAgain of the fastest -> supersede as well (hard loop, soft stroke)
+  //   everything else (follow-through, recovery) is ignored.
+  let sq = { up: null, low: Infinity, lowT: 0, top: null };
+  function seqStep(t, w, out) {
+    if (sq.top && t - sq.top.t > cfg.seqMs) sq.top = null;
+    if (!sq.up) {
+      if (w < sq.low) { sq.low = w; sq.lowT = t; }
+      if (w > cfg.startDps && w > 1.12 * sq.low + 25) sq.up = { peak: w, t, from: sq.low < 60 ? t - cfg.preRollMs : sq.lowT };
+      state = sq.up ? 'active' : sq.top ? 'cool' : 'idle';
+      return;
+    }
+    if (w > sq.up.peak) { sq.up.peak = w; sq.up.t = t; }
+    const since = t - sq.up.t;
+    if (!((since >= cfg.decisionMs && w < cfg.dropFrac * sq.up.peak) || since >= cfg.decisionMs * cfg.forceMult)) return;
+    const c = sq.up; sq.up = null; sq.low = w; sq.lowT = t; state = 'cool';
+    if (c.peak < cfg.minPeakDps) { if (!sq.top) state = 'idle'; return; }
+    let yaw = 0; for (let i = buf.length - 1; i >= 0 && buf[i].t >= c.t; i--) yaw = buf[i].ww[2] / DEG;
+    const p = sq.top;
+    if (p && !(c.peak >= p.peak || (yaw * p.yaw < 0 && c.peak >= cfg.seqAgain * p.peak && t - p.t > 90) || (c.t - p.t > 260 && c.peak >= 0.8 * p.peak))) return;
+    win = { startT: Math.max(c.from, c.t - 400), peak: c.peak, tPeak: c.t, tLast: t, t0: t };
+    emitSwing(out);
+    const ev = out[out.length - 1];
+    if (p) ev.supersede = true;
+    // clearly slower than this player's usual top speed: probably the take-back or the loop, the stroke may still follow
+    ev.ref = Math.round(ref); ev.prep = ref > 0 && c.peak < 0.8 * ref;
+    sq.top = { peak: Math.max(c.peak, p ? p.peak : 0), t: c.t, yaw };
+    sq.best = Math.max(sq.best && t - sq.bestT < 1200 ? sq.best : 0, c.peak); sq.bestT = t;
+    win = null; tiltHoldUntil = t + cfg.tiltHoldMs;
+  }
+  // the player's usual top speed: learned from the fastest peak of every movement once it is over
+  let ref = opts.ref > 0 ? opts.ref : 0;
+  function learnRef(t) { if (sq.best && t - sq.bestT > 1200) { if (sq.best > 500) ref = ref ? ref + 0.25 * (Math.min(sq.best, 2.2 * ref) - ref) : sq.best; sq.best = 0; } }
+
   function push(s) {
     const out = [];
+    if (cfg.seq) learnRef(s.t);
     const t = s.t;
     if (!(s.accG || s.acc)) return out;
     let dt = prev ? (t - prev.t) / 1000 : 0;
@@ -451,14 +505,15 @@ export function createRecognizer(opts = {}) {
     const upDev = qrot(qconj(q), [0, 0, 1]);
     const linDev = gA ? sub(gA, scale(upDev, G)) : lA;
     const w = norm(om) / DEG;
-    const rec = { t, q, om, w, lw: qrot(q, linDev), ww: qrot(q, om), up: upDev };
+    const rec = { t, q, om, w, lw: qrot(q, linDev), ww: qrot(q, om), up: upDev, am: gA ? Math.max(Math.abs(gA[0]), Math.abs(gA[1]), Math.abs(gA[2])) : 0, ga: gA };
     prev = { t, om };
     buf.push(rec);
     while (buf.length && t - buf[0].t > 3000) buf.shift();
     sm = 0.5 * (w + wPrev); wPrev = w;
 
     // ---- swing state machine ----
-    if (state === 'cool') {
+    if (cfg.seq) seqStep(t, w, out);
+    else if (state === 'cool') {
       if (t > refractoryUntil && sm < cfg.startDps) state = 'idle';
       else if (cfg.reopen && last) {
         const yaw = rec.ww[2] / DEG;
@@ -469,7 +524,8 @@ export function createRecognizer(opts = {}) {
         }
       }
     }
-    if (state === 'idle') {
+    if (cfg.seq) { /* done above */ }
+    else if (state === 'idle') {
       if (sm > cfg.startDps && t > refractoryUntil) {
         state = 'active';
         win = { startT: t - cfg.preRollMs, peak: w, tPeak: t, tLast: t, t0: t };
@@ -543,6 +599,7 @@ export function createRecognizer(opts = {}) {
     push, calibrateNeutral, stillness, addCalibrationSwing, clearCalibration, exportCalibration,
     loadCalibration, setHand(h) { hand = h === 'L' ? 'L' : 'R'; },
     get hand() { return hand; },
+    get ref() { return ref; },
     get lastSwing() { return lastSwing; },
     get calibratedCount() { return Object.fromEntries(Object.entries(calib.samples).map(([k, v]) => [k, v.length])); },
     debug() { return { state, w: wPrev, tiltDeg: tiltDeg.slice(), rotUnit, tilt: tiltSm.slice() }; },
@@ -551,7 +608,7 @@ export function createRecognizer(opts = {}) {
     // lw = world linear acceleration (m/s2, gravity removed), w = |omega| (deg/s). null before the first sample.
     current() { const b = buf[buf.length - 1]; return b ? { t: b.t, q: b.q, ww: b.ww, lw: b.lw, w: b.w } : null; },
     // forget the refractory period (a toss / serve lift is not a swing, so it must never delay the next real swing)
-    clearRefractory() { refractoryUntil = -Infinity; if (state === 'cool') state = 'idle'; },
-    reset() { q = null; prev = null; buf.length = 0; state = 'idle'; win = null; last = null; refractoryUntil = -Infinity; },
+    clearRefractory() { sq.top = null; refractoryUntil = -Infinity; if (state === 'cool') state = 'idle'; },
+    reset() { sq = { up: null, low: Infinity, lowT: 0, top: null }; q = null; prev = null; buf.length = 0; state = 'idle'; win = null; last = null; refractoryUntil = -Infinity; },
   };
 }

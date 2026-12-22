@@ -1,6 +1,6 @@
 // The player's swing rhythm (engine biasMs: how much later than the engine's ideal moment his swings arrive, display + eye + habit), kept
 // between sessions and shared by the lab and the game. Stored in this browser only.
-const KEY = 'realtennis.rhythm';
+const KEY = 'realtennis.rhythm2';            // '2': rhythms learned before the peak-sequence recogniser were measured on the wrong part of the swing
 export function loadRhythm() {
   try { const r = JSON.parse(localStorage.getItem(KEY)); return r && Number.isFinite(r.ms) ? r : null; } catch (e) { return null; }
 }

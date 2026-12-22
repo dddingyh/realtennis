@@ -75,7 +75,7 @@ export class RemoteAdapter {
     sim.swing(this.i, {
       shot, power: fin(msg.power) ? clamp(msg.power, 0, 1) : 0.6, ageMs, source: 'remote',
       side: msg.side === 'fh' || msg.side === 'bh' ? msg.side : 'auto', conf: msg.conf,
-      lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps, supersede: msg.supersede === true,
+      lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps, supersede: msg.supersede === true, prep: msg.prep === true,
       dirX: this.aimMode === 'swing' ? (dirX === null ? 0 : dirX) : undefined, meta: msg,
     });
   }
@@ -172,9 +172,9 @@ export class RemoteAdapter {
           if (e.meta && !e.serve) this.tracker.learn(e.meta);              // only movements that really struck a ball define the centre line
           this.stats.fb++;
           this._send({
-            t: 'fb', timing: e.timing || '', timingMs: fin(e.timingMs) ? Math.round(e.timingMs) : 0, shot: e.shot || '',
+            t: 'fb', timing: e.timing || '', timingMs: fin(e.timingMs) ? Math.round(e.timingMs) : 0, shot: (e.save && e.req) || e.shot || '',
             quality: fin(e.quality) ? clamp(e.quality, 0, 1) : 0.5, dir: this._screenDir(e), side: e.side || '', serve: !!e.serve,
-            mishit: typeof e.mishit === 'string' ? e.mishit : '', speedKmh: fin(e.speedKmh) ? Math.round(e.speedKmh) : undefined,
+            mishit: e.save ? 'save' : typeof e.mishit === 'string' ? e.mishit : '', speedKmh: fin(e.speedKmh) ? Math.round(e.speedKmh) : undefined,
           });
           if (e.timing === 'perfect') this._haptic([25, 35, 30]);                          // double buzz: perfect timing
           else if (e.mishit || e.timing === 'wide') this._haptic([14, 30, 14]);

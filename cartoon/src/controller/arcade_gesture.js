@@ -24,12 +24,12 @@ export const ARCADE = Object.freeze({
   sliceRiseOpen: -6, sliceFace: 12,   // ... or a slightly downward one with a clearly open face
   levelRise: 8.5,       // rise below this (and >= sliceRise): level swing = flat if fast enough, else topspin
   flatMinDps: 520,      // "level + fast"
-  lobScore: 26,         // rise + 0.3*face above this = lob (steep and open-faced)
+  lobScore: 30, lobRise: 18,   // rise + 0.3*face above this (and rise itself above lobRise) = lob: an unmistakable upward scoop
   lobFaceW: 0.3,
   minVh: 0.45,          // m/s of horizontal hand speed needed for a trustworthy path elevation
   unsurePeakDps: 340,   // weaker swings: features are noise-dominated -> topspin
   // shake guard: >= shakeCount local maxima of |omega| above shakeDps within the shakeWindow before the peak = waving
-  shakeDps: 200, shakeCount: 3, shakeFromMs: 1400, shakeToMs: 300, shakeDominance: 99, shakeRestDps: 60, shakeRestMs: 60, shakeRatio: 0,   // a rest (|omega| < shakeRestDps for shakeRestMs) ends a waving train: the swing after a pause is not waving.
+  shakeDps: 200, shakeCount: 3, shakeFromMs: 1400, shakeToMs: 300, shakeDominance: 2, shakeRestDps: 60, shakeRestMs: 60, shakeRatio: 0,   // a rest (|omega| < shakeRestDps for shakeRestMs) ends a waving train: the swing after a pause is not waving.
   // shakeRatio: only maxima >= this fraction of the swing's own peak count
   // serve toss = an upward lift of the phone (only evaluated while armToss(true)); see TossDetector below
   tossVz: 0.6,          // m/s: high-passed, leaky-integrated vertical hand speed that counts as a lift
@@ -65,8 +65,10 @@ export function headingOf(q) {
 const r2 = (x) => Math.round(x * 100) / 100;
 
 // peak angular speed (deg/s) -> power 0..1. 320 dps (lazy wrist swing) ~0.20, 500 ~0.45, 700 ~0.70, 950+ = 1.
-export function powerFromPeak(peakDps, c = ARCADE) {
-  const u = clamp((peakDps - c.powerLoDps) / (c.powerHiDps - c.powerLoDps), 0, 1);
+// `ref` = the player's usual top speed (learned): his normal stroke is ~0.7, so there is room for softer and harder ones.
+export function powerFromPeak(peakDps, c = ARCADE, ref = 0) {
+  const hi = Math.max(c.powerHiDps, 1.45 * (ref || 0));
+  const u = clamp((peakDps - c.powerLoDps) / (hi - c.powerLoDps), 0, 1);
   return r2(clamp(Math.pow(u, c.powerGamma), c.powerMin, 1));
 }
 
@@ -75,24 +77,24 @@ export function powerFromPeak(peakDps, c = ARCADE) {
 export function classifyShape({ rise, face = 0, peak, vH }, c = ARCADE) {
   if (![rise, peak].every(Number.isFinite) || peak < c.unsurePeakDps || !(vH >= c.minVh)) return { shot: 'topspin', unsure: true, margin: 0 };
   const lob = rise + c.lobFaceW * (Number.isFinite(face) ? face : 0);
-  if (lob >= c.lobScore) return { shot: 'lob', unsure: false, margin: lob - c.lobScore };
+  if (lob >= c.lobScore && rise >= c.lobRise) return { shot: 'lob', unsure: false, margin: lob - c.lobScore };
   if (rise < c.sliceRise) return { shot: 'slice', unsure: false, margin: c.sliceRise - rise };
   if (rise < c.sliceRiseOpen && face > c.sliceFace) return { shot: 'slice', unsure: false, margin: Math.min(c.sliceRiseOpen - rise, face - c.sliceFace) };
   if (rise < c.levelRise) {
     if (peak >= c.flatMinDps) return { shot: 'flat', unsure: false, margin: Math.min(rise - c.sliceRise, c.levelRise - rise) };
     return { shot: 'topspin', unsure: true, margin: c.levelRise - rise };      // level but gentle: default drive
   }
-  return { shot: 'topspin', unsure: false, margin: Math.min(rise - c.levelRise, c.lobScore - lob) };
+  return { shot: 'topspin', unsure: false, margin: Math.max(0, Math.min(rise - c.levelRise, c.lobScore - lob)) };
 }
 
 // The wire message for a detected swing. `clockOffsetMs` = (phone performance.now()) - (sensor sample timeline).
 export function toSwingMessage(ev, { clockOffsetMs = 0, adjustMs = 0, override = null } = {}) {
   const forced = !!override && override !== ev.shot;
   return {
-    t: 'swing', shot: override || ev.shot, side: ev.side, power: ev.power, conf: override ? 1 : ev.conf,
-    ts: ev.ts + clockOffsetMs - adjustMs, speedDps: ev.speedDps, supersede: ev.supersede ? true : undefined,
+    t: 'swing', rev: 2, shot: override || ev.shot, side: ev.side, power: ev.power, conf: override ? 1 : ev.conf,
+    ts: ev.ts + clockOffsetMs - adjustMs, speedDps: ev.speedDps, supersede: ev.supersede ? true : undefined, prep: ev.prep ? true : undefined, ref: ev.ref || undefined,
     // a forced shot type: let the game use that type's own lift / spin instead of the measured ones
-    rise: ev.rise, face: ev.face, head: ev.head, headA: ev.headA, headE: ev.headE, vdir: ev.vdir, epoch: ev.epoch,      // swing direction + diagnostics
+    rise: ev.rise, face: ev.face, head: ev.head, headA: ev.headA, headE: ev.headE, vdir: ev.vdir, epoch: ev.epoch, grip: ev.grip || undefined,      // swing direction + diagnostics
     lift: forced ? undefined : ev.lift, spin: forced ? undefined : ev.spin,
   };
 }
@@ -141,7 +143,7 @@ export function createArcadeGesture(opts = {}) {
     refractoryMs: c.refractoryMs, dropFrac: c.dropFrac, forceMult: c.forceMult, preRollMs: c.preRollMs, quietAbortMs: c.quietAbortMs,
   };
   for (const k of ['hand', 'accSign', 'rotUnit', 'calibration']) if (opts[k] !== undefined) ro[k] = opts[k];   // undefined would override the recogniser defaults
-  ro.reopen = c.reopen !== false;
+  ro.seq = c.seq !== false; ro.reopen = c.reopen !== false; ro.ref = opts.ref;
   const rec = createRecognizer(ro);
   // swing onset: |omega| rises through onsetDps -> {type:'pre'}: the game can react ~100 ms before the peak is known
   let onArm = true, onPk = 0, lastPre = -Infinity;
@@ -199,14 +201,14 @@ export function createArcadeGesture(opts = {}) {
       for (let k = pend.length - 1; k >= 0; k--) if (Math.abs(pend[k].t - ev.ts) < 90) pend.splice(k, 1);
       lastSwingTs = ev.ts;
       const f = ev.feat || {};
-      const cl = classifyShape(f, c);
+      const cl = classifyShape({ rise: f.tipRise, face: f.tipFace, peak: f.peak, vH: 1 }, c);
       const sideConf = clamp(Math.abs(f.yaw || 0) / ((f.peak || 1) + 1e-9), 0, 1);
       const conf = r2(cl.unsure ? 0.35 : clamp(0.55 + cl.margin / 12, 0.55, 1) * Math.sqrt(Math.max(sideConf, 0.25)));
       const swing = {
-        type: 'swing', shot: cl.shot, side: ev.side, power: powerFromPeak(ev.speedDps, c), conf, ts: ev.ts,
+        type: 'swing', shot: cl.shot, side: ev.side, power: powerFromPeak(ev.speedDps, c, ev.ref), prep: !!ev.prep, ref: ev.ref, conf, ts: ev.ts,
         speedDps: ev.speedDps, lift: ev.lift, spin: ev.spin, supersede: !!ev.supersede,
         // diagnostics (not sent): path elevation, face elevation, recogniser's own opinion, delay between peak and emit
-        rise: f.rise, face: f.face, head: f.head, headA: f.headA, headE: f.headE, vdir: f.vdir, epoch: f.epoch, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
+        rise: f.tipRise, face: f.tipFace, head: f.head, headA: f.headA, headE: f.headE, vdir: f.vdir, epoch: f.epoch, grip: f.grip, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
       };
       stats.swings++; stats.delays.push(swing.emitDelayMs);
       out.push(swing);

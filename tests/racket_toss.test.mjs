@@ -77,7 +77,7 @@ const kinds = (ev, t) => ev.filter((e) => e.type === t);
   const a = A.samples.filter((s) => s.t <= cut);
   const b = B.samples.filter((s) => s.t >= TB - 300).map((s) => ({ ...s, t: s.t - (TB - 300) + cut + 10 }));       // B's contact lands ~210 ms after the cut = 310 ms after A's
   const run = (clearAtCut) => {
-    const g = createArcadeGesture({ hand: 'R', reopen: false }); const ev = [];
+    const g = createArcadeGesture({ hand: 'R', reopen: false, seq: false }); const ev = [];
     for (const s of a) ev.push(...g.push(s).filter((e) => e.type !== 'pre' && e.type !== 'rej'));
     if (clearAtCut) g.rec.clearRefractory();
     for (const s of b) ev.push(...g.push(s).filter((e) => e.type !== 'pre' && e.type !== 'rej'));

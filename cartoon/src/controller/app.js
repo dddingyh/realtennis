@@ -20,13 +20,13 @@ const CAN_VIBRATE = typeof navigator.vibrate === 'function';
 // ---------------------------------------------------------------- persistence (per-viewer conveniences only)
 function load() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
 function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ hand: S.hand, vib: S.vib, snd: S.snd, adj: S.adj, accSign: S.accSign, warmed: S.warmed })); } catch (e) { /* private mode */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ hand: S.hand, vib: S.vib, snd: S.snd, adj: S.adj, accSign: S.accSign, warmed: S.warmed, ref: Math.round(gesture ? gesture.rec.ref : 0), v: 3 })); } catch (e) { /* private mode */ }
 }
 const saved = load();
 const S = {
   hand: saved.hand === 'L' || saved.hand === 'R' ? saved.hand : null,
   vib: saved.vib !== false, snd: saved.snd !== false, adj: Number.isFinite(saved.adj) ? saved.adj : 0,
-  accSign: saved.accSign || (IS_IOS ? -1 : 1), warmed: !!saved.warmed,
+  accSign: (saved.v >= 3 && saved.accSign) || (IS_IOS ? -1 : 1), ref: saved.v >= 3 ? saved.ref || 0 : 0, warmed: !!saved.warmed,
   room: normalizeRoomCode(params.get('room')) || null,
   override: null, held: new Set(), paused: false, demo: false,
   zone: 'base', zoneGuess: null, youServe: false, tossUp: false, phase: '', pointText: '',
@@ -35,7 +35,7 @@ const S = {
   pose: false, poseSent: 0, poseT: -1e9, dbgSeq: 0, tossSentAt: -1e9, tosses: 0, wantRecenter: false,
 };
 let gesture = makeGesture();
-function makeGesture() { return createArcadeGesture({ hand: S.hand || 'R', accSign: S.accSign }); }
+function makeGesture() { return createArcadeGesture({ hand: S.hand || 'R', accSign: S.accSign, ref: S.ref }); }
 
 // ---------------------------------------------------------------- small helpers
 function toast(msg, ms = 2200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms); }
@@ -172,7 +172,7 @@ function showFeedback(m) {
   else if (m.timing === 'perfect') line = ms ? `${ms} ms · 完美` : '完美时机';
   else if (m.timing === 'early' || (m.timing === 'wide' && m.timingMs < 0)) line = `早了 ${ms} ms`;
   else if (m.timing === 'late' || m.timing === 'wide') line = `晚了 ${ms} ms`;
-  if (m.mishit && m.timing !== 'whiff') line += '　手滑了';
+  if (m.mishit && m.timing !== 'whiff') line += m.mishit === 'save' ? '　勉强救回' : '　没打正';
   const sh = $('fb-shot'); sh.textContent = m.timing === 'whiff' ? '—' : (m.serve ? '发球' : SHOT_CN[m.shot] || m.shot || '—');
   // direction arrow: -1 = ball goes to the player's left, +1 = right
   const dir = m.timing === 'whiff' ? 0 : m.dir;
@@ -257,6 +257,7 @@ function onToss(ev) {
 }
 function onSwing(ev) {
   S.swings++; S.lastSwing = ev;
+  if (S.swings % 5 === 0) { S.ref = gesture.rec.ref; save(); }
   vibrate(12);                                  // immediate tick on detection (Android; iOS has no vibration API - silently nothing)
   if (S.pose) send({ t: 'swingdbg', shot: ev.shot, rawShot: ev.rawShot, side: ev.side, power: ev.power, conf: ev.conf, speedDps: ev.speedDps,
     rise: ev.rise, face: ev.face, emitDelayMs: ev.emitDelayMs, unsure: !!ev.unsure, ts: ev.ts + S.clockOffset, seq: ++S.dbgSeq });

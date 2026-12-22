@@ -168,7 +168,7 @@ function drillBallDone(b) {
   if (drill.kind === 'calib' || (drill.result && drill.result.kind === 'calib')) showCue(b.hit ? '✓' : '没打到', `${drill.shots.length} 球`, b.hit ? 'good' : 'bad');
   else {
     const where = !b.hit ? '没打到' : b.net ? '下网' : b.x === null ? '—' : !b.in ? '出界' : `落在${b.x < -0.7 ? '左' : b.x > 0.7 ? '右' : '中'} ${Math.abs(b.x).toFixed(1)}m`;
-    showCue(b.ok ? '✓' : '✗', `要${WANT_CN[b.want]}　${where}${b.hit ? `　${shotCN(b.shot)}${b.dirX !== null && b.dirX !== undefined ? `　挥向 ${b.dirX < -0.3 ? '左' : b.dirX > 0.3 ? '右' : '中'}` : ''}　时机 ${b.timing > 0 ? '+' : ''}${b.timing} ms` : ''}`, b.ok ? 'good' : 'bad');
+    showCue(b.ok ? '✓' : '✗', `要${WANT_CN[b.want]}　${where}${b.hit ? `　${b.save ? '勉强救回' : shotCN(b.shot)}${b.dirX !== null && b.dirX !== undefined ? `　挥向 ${b.dirX < -0.3 ? '左' : b.dirX > 0.3 ? '右' : '中'}` : ''}　时机 ${b.timing > 0 ? '+' : ''}${b.timing} ms` : ''}`, b.ok ? 'good' : 'bad');
   }
   if (drill.result && !drill.active) finishDrill();
   renderDrill();
@@ -195,7 +195,7 @@ function renderDrill() {
   else if (r && r.kind === 'calib') h += r.ok ? `<div class="res">节奏 <b>${r.biasMs} ms</b>，波动 ±${r.spreadMs} ms（${r.used} 拍）。${r.spreadMs > 90 ? '波动偏大，建议再做一次。' : '接着做定向练习。'}</div>` : '<div class="res">打到的球不足 5 个，没有保存。</div>';
   else if (r) h += `<div class="res">命中目标 <b>${r.okPct}%</b> · 进界 <b>${r.inPct}%</b> · 左右方向对 <b>${r.sidePct}%</b><br>出界 ${r.out}，下网 ${r.net}，没打到 ${r.miss}${r.mode === 'swing' ? '' : `<br>早挥 ${n(r.earlyMs)} / 正常 ${n(r.midMs)} / 晚挥 ${n(r.lateMs)} ms`}<br>${r.advice}</div><button id="btnDrillCopy" style="margin-top:6px;width:100%">复制练习数据</button>`;
   el.innerHTML = h;
-  const b = $('btnDrillCopy'); if (b) b.onclick = () => copyText(JSON.stringify({ v: 2, ...drill.result, tracker: { c: tracker.x.map((x) => +x.toFixed(1)), n: tracker.n }, rttMs: phoneState && phoneState.rttMs, tuning: tuningVals }), () => toast('已复制，可以直接发给我'));
+  const b = $('btnDrillCopy'); if (b) b.onclick = () => copyText(JSON.stringify({ v: 3, ...drill.result, tracker: { c: tracker.x.map((x) => +x.toFixed(1)), n: tracker.n }, rttMs: phoneState && phoneState.rttMs, tuning: tuningVals }), () => toast('已复制，可以直接发给我'));
 }
 
 // ------------------------------------------------------------------ ball machine
@@ -415,7 +415,7 @@ async function enablePhone() {
 }
 function attachRemote() {
   if (!host || !attachRemote.RA || !sim) return;
-  try { remote = new attachRemote.RA(sim, 0, host, { timingOffsetMs: store.get('phoneOffset', 0), aimMode: cfg.aimMode, tracker }); remote.onMotion = (m, x) => { if (drill.active) drill.onMotion(m, x); }; } catch (e) { console.warn('RemoteAdapter failed', e); }
+  try { remote = new attachRemote.RA(sim, 0, host, { timingOffsetMs: store.get('phoneOffset', 0), aimMode: cfg.aimMode, tracker }); remote.onMotion = (m, x) => { if (drill.active) drill.onMotion(m, x); if (m.t === 'swing' && !(m.rev >= 2)) toast('手机页面是旧版本：请在手机上刷新，或重新扫码'); }; } catch (e) { console.warn('RemoteAdapter failed', e); }
 }
 function disablePhone() { if (host) { try { host.close(); } catch (e) { /* */ } } host = null; if (remote) { try { remote.destroy(); } catch (e) { /* */ } } remote = null; phoneState = null; $('qr').width = 10; $('phoneUrl').textContent = ''; $('phoneInfo').textContent = ''; $('btnPhone').textContent = '启用手机连接'; }
 function updatePhoneUi() {

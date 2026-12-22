@@ -49,10 +49,10 @@ try {
   const r1 = await lab.evaluate(() => ({ ...window.__lab.drill.result, shots: window.__lab.drill.result.shots.map((s) => [s.timing, s.whiff]) })); console.log('      ', JSON.stringify(r1));
   const age = await lab.evaluate(() => { const a = window.__age.slice().sort((x, y) => x - y); return a[a.length >> 1]; });
   check('rhythm measured = arrival offset minus the reported message age (within 60 ms)', r1.ok && Math.abs(r1.biasMs - (NAT - age)) < 60, `${r1.biasMs} vs ${(NAT - age).toFixed(0)} ms`);
-  check('rhythm stored for the next session', await lab.evaluate(() => JSON.parse(localStorage.getItem('realtennis.rhythm')).calibrated === true));
+  check('rhythm stored for the next session', await lab.evaluate(() => JSON.parse(localStorage.getItem('realtennis.rhythm2')).calibrated === true));
   await lab.screenshot({ path: `${out}/2-calib-done.png` });
   await lab.evaluate(() => { window.__lab.startDrill('aim'); window.__lab.drill.count = 12; });
-  check('a new sim starts from the stored rhythm', await lab.evaluate(() => Math.abs(window.__lab.sim.P[0].biasMs - JSON.parse(localStorage.getItem('realtennis.rhythm')).ms) < 2));
+  check('a new sim starts from the stored rhythm', await lab.evaluate(() => Math.abs(window.__lab.sim.P[0].biasMs - JSON.parse(localStorage.getItem('realtennis.rhythm2')).ms) < 2));
   setTimeout(() => lab.screenshot({ path: `${out}/3-aim.png` }).catch(() => {}), 6500);
   check('direction drill runs to the end', await play(NAT, (w) => (w === 'L' ? 25 : w === 'R' ? -25 : 0)));
   const r2 = await lab.evaluate(() => { const r = { ...window.__lab.drill.result }; r.log = r.shots[1].log; r.bytes = JSON.stringify(window.__lab.drill.result).length; r.tr = window.__lab.tracker.x; r.shots = r.shots.map((s) => `${s.want}:${s.x}(${s.dirX})`).join(' '); return r; }); console.log('      ', JSON.stringify(r2));

@@ -91,7 +91,7 @@ function run(samples, hand = 'R', opts = {}) {
 // ------------------------------------------------------------------ 1c. deterministic rule table
 {
   const t = (f) => classifyShape({ face: 0, peak: 700, vH: 3, ...f }).shot;
-  check('rule: steep upward = lob', t({ rise: 28 }) === 'lob' && t({ rise: 18, face: 35 }) === 'lob');
+  check('rule: steep upward = lob', t({ rise: 36 }) === 'lob' && t({ rise: 25, face: 35 }) === 'lob' && t({ rise: 24 }) === 'topspin' && t({ rise: 12, face: 60 }) === 'topspin');
   check('rule: upward = topspin', t({ rise: 15 }) === 'topspin' && t({ rise: 20, face: -10 }) === 'topspin');
   check('rule: level + fast = flat', t({ rise: 1, peak: 800 }) === 'flat');
   check('rule: level + gentle = topspin (default)', t({ rise: 1, peak: 450 }) === 'topspin');

@@ -274,7 +274,7 @@ export class PhoneSim {
         const nz = (s) => r.n() * s * n;
         const accG = { x: lin[0] + gv[0] + nz(0.05), y: lin[1] + gv[1] + nz(0.05), z: lin[2] + gv[2] + nz(0.05) };
         const acc = { x: lin[0] + nz(0.05), y: lin[1] + nz(0.05), z: lin[2] + nz(0.05) };
-        const rot = { beta: w[0] / DEG + this.gyroBias[0] * n + nz(0.5), gamma: w[1] / DEG + this.gyroBias[1] * n + nz(0.5), alpha: w[2] / DEG + this.gyroBias[2] * n + nz(0.5) };
+        const rot = { alpha: w[0] / DEG + this.gyroBias[0] * n + nz(0.5), beta: w[1] / DEG + this.gyroBias[1] * n + nz(0.5), gamma: w[2] / DEG + this.gyroBias[2] * n + nz(0.5) };
         out.push({ t: this.tick - 1 + (r.u() - 0.5) * 0.6 * n, acc, accG, rot });
       }
     }

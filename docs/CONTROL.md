@@ -42,5 +42,20 @@ The real player landed left / right as asked in only 38 % of the balls: he did n
 10. **Drill log**: every ball stores what the phone reported: `['s', ms, dps, side, shot, rise, face, head, vdir, headA, headE, dirX, epoch]`,
     `['p', ms]` onset, `['r', ms, dps, why]` movement not taken for a swing (`weak` / `busy` / `shake`). An empty log = the phone reported nothing.
 
+## Third pass (second real session: 8 of 18 balls missed) - two root causes
+11. **Wrong gyro axes.** `rotationRate` is alpha = x, beta = y, gamma = z in the current W3C text and in the Chromium and WebKit sources; the recogniser
+    assumed the old alpha = z, beta = x, gamma = y, and the synthetic phone (`simtrace.js`) shared the mistake, so every test passed. On real phones only
+    |omega| was right: side, path, face and heading were noise. Fixed in both.
+12. **The stroke was thrown away.** The recorded movement is take-back (~400 deg/s), loop behind the body (~1000), stroke (~1600) ~0.2 s after the loop.
+    The refractory logic took one of the first two and reported the stroke as `busy` in 16 of 18 balls. `seqStep` in `gesture.js` now follows the peaks:
+    a faster peak, or a comparable one turning the other way, supersedes the earlier one; slower ones are follow-through.
+    `prep` = clearly slower than this player's usual top speed (`ref`, learned): the engine waits `PREP_WAIT` for the stroke.
+13. Path elevation comes from the gyro (racket axis) when the accelerometer clips. Lob needs an unmistakable upward scoop. Power is relative to `ref`.
+    A save is announced as a save, not as a lob. Stored rhythms were measured on the wrong peak and are discarded (`realtennis.rhythm2`).
+
+`tests/real_motion.mjs` generates that three-phase movement in the browser convention; `tests/real_swing.test.mjs` runs it through recogniser, network
+delay and engine. Same movements, old code -> new code: ball struck by the real stroke 4 % -> 100 %, stroke side 83 % -> 100 %, shot type 13 % -> 100 %,
+left / right 53 % -> 97 %. (Take-back and stroke shapes are still assumptions; only peak rates and spacing come from the recording.)
+
 ## Tests
 `tests/swingdir.test.mjs` (bounce, swing direction, centre tracking, weak backswings, slice), `tests/control.mjs` (placement, saves, matches on the modelled phone), `tests/backswing.test.mjs`, `tests/drill.test.mjs`, `tests/lab_e2e.mjs` (browser, ~100 s).
