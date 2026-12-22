@@ -21,7 +21,7 @@ export const NET_Z = 2.6;           // net position distance from the net
 export const NET_ARRIVE = 5.5;      // zone becomes 'net' when closer to the net than this
 export const BASE_Z = 12.65;        // |z| of the baseline home position
 export const BACK_Z = 13.7;         // defensive home depth
-export const NET_LATERAL = 0.65;     // lateral speed factor at the net (covers less width)
+export const NET_LATERAL = 0.55;     // lateral speed factor at the net (covers less width)
 
 // ---- contact geometry
 export const IDEAL_LAT = { fh: 0.85, bh: 0.72 };
@@ -36,7 +36,7 @@ export const SMASH_Y = 3.05;
 export const TIMING = { prep: 1.25, pointOver: 1.7, changeover: 2.6, matchOver: 4, serveRetry: 0.8 };
 
 // ---- stamina
-export const STAMINA = { rush: 0.4, drain: 0.16, jog: 0.006, rest: 0.010, between: 0.35 };
+export const STAMINA = { rush: 0.4, drain: 0.26, jog: 0.006, rest: 0.010, between: 0.35 };
 
 // ---- serve
 export const SERVE = {
@@ -66,8 +66,8 @@ export function xToAim(x) {
   return s * (1 - Math.pow(1 - a, 1 / AIM_CURVE));
 }
 export const RUSH_ACC = 12.5;          // acceleration while sprinting to the net
-export const NET_PRESSURE = 1.6;     // extra scatter factor (x(1+this)) for passing shots against a fully set net player
-export const PRESSURE_REACT = 0.42;  // s of extra (or fewer) reaction time for a ball with pressure 1 (0 = average ball at 0.35)
+export const NET_PRESSURE = 1.0;     // extra scatter factor (x(1+this)) for passing shots against a fully set net player
+export const PRESSURE_REACT = 0.6;  // s of extra (or fewer) reaction time for a ball with pressure 1 (0 = average ball at 0.35)
 export const PRESSURE_Q = 0.5;         // quality loss for a reply to a maximum-pressure ball
 export const PRESSURE_NET = 9.5;       // multiplier of both pressure effects when the hitter is following the ball to the net
 
@@ -79,7 +79,7 @@ export const FWD_WHIFF = -2.6;     // between CLEAN and WHIFF = weak frame shot 
 // Every tunable lives in one flat object (see DEFAULTS); each sim owns a copy (sim.K) that setTuning() mutates live.
 // -- flight physics (flight.js)
 export const LIFT_GAIN = 1.8, KICK_GAIN = 1.6, SKID_GAIN = 1.4, SIDE_KICK = 0.5;
-export const SIDE_SCALE = 1.0, SPIN_SCALE = 1.0, BALL_SPEED_SCALE = 1.0;
+export const SIDE_SCALE = 1.0, SPIN_SCALE = 1.0, BALL_SPEED_SCALE = 1.04;
 // -- contact point -> face yaw psi (deg; + = pulled across the body): psi = G_T*clamp(-t/T_FULL) + G_F*(fwd-FWD_IDEAL) + G_L*(lat-LAT_IDEAL)
 export const G_T = 9, G_F = 2, G_L = 2.0, G_C = 0.9, PSI_MAX = 55;
 export const PSI_REF_DIST = 20, PSI_DIST_EXP = 0.2;                  // timing gain grows for short targets (volleys)
@@ -104,13 +104,30 @@ export const Z_BACK = 13.7, Z_FRONT = 11.0, MARGIN_MIN = 0.12;       // preferre
 export const PACE_PEN_FH = 0.014, PACE_PEN_BH = 0.011;               // quality loss per m/s of incoming speed above 22 (bh steadier)
 export const FH_POWER = 1.04, BH_POWER = 0.97, TX_MAX = 7.5;
 
-export const VOLLEY_SCATTER = 1.3;                                    // volleys keep their risk when the global scatter is low
-export const RECOVER_SPEED = 0.85;                                     // recovery run speed (share of VMAX)
+export const VOLLEY_SCATTER = 2.0;                                    // volleys keep their risk when the global scatter is low
+export const RECOVER_SPEED = 0.75;                                     // recovery run speed (share of VMAX)
 export const BACKRUN = 0.62;                                         // speed factor when running straight away from the net (lobs!)
 export const LOCK_TIME = 0.45;                                       // side is locked this long before contact
 
 export const TAU_V = 0.09, BRAKE_K = 0.7;                           // velocity-tracking time constant (s), braking-profile deceleration fraction
 export const REPLY_W = 3.9, BISECT_GAIN = 1.0;                      // half width of the reply fan for the recovery bisector
+
+// =================================================================== control pass (docs/CONTROL.md): phone rhythm, aim assist, desperate saves
+// -- rhythm: a person swings at the ball he SEES (display delay, "the ball is beside me now"), which is systematically later than the
+//    engine's ideal moment. Each phone player has a learned offset biasMs (real ms); timing is judged around it.
+export const BIAS0 = 170, BIAS_MIN = -60, BIAS_MAX = 380;           // starting guess and limits (real ms)
+export const BIAS_ADAPT = 1;                                        // 0 = never learn, 1 = normal
+export const T_FULL_PHONE = 0.165;                                  // sim s: full aim, same on the early and the late side
+// -- aim assist (humans only): the timing picks left / middle / right; the target is softly kept inside the lines
+export const AIM_ASSIST = 0.9, AIM_LIMIT = 3.45, AIM_GAIN = 1.25;
+// -- contact slow-down: once the phone has announced a swing, time slows while the ball is beside the body until the swing data arrives
+export const HOLD_RATE = 0.3, HOLD_MAX = 0.17, HOLD_FWD = 0.75;     // speed factor, max real s per ball, starts when the ball is this far in front (m)
+// -- desperate save: a ball that is barely reachable (or hit very badly) comes back as a slow, short, high ball instead of an error
+export const SAVE_REACH = 0.65, SAVE_Q = 0.28, SAVE_DASH = 1.1;      // extra reach (m), quality below which a stroke becomes a save, last-moment sprint
+export const SAVE_STAGGER = 1.1;                                   // s off balance after the worst save (cannot recover yet): the open court is the price
+export const CHANCE_PACE = 0.12;                                    // extra pace when a weak ball is attacked with a firm swing
+// -- risk for humans: the assist keeps ordinary balls in, but hitting very hard while not set up is a gamble
+export const RISK_POWER = 0.72, RISK_GAIN = 5.5;
 
 export const DEFAULTS = {};
 for (const k of ['LIFT_GAIN', 'KICK_GAIN', 'SKID_GAIN', 'SIDE_KICK', 'SIDE_SCALE', 'SPIN_SCALE', 'BALL_SPEED_SCALE']) {

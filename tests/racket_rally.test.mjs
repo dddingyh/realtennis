@@ -38,8 +38,7 @@ const nowFh = rows.filter((r) => r.label === 'now, fh-only');
 const tot = (rs) => [rs.reduce((a, r) => a + r.det, 0), rs.reduce((a, r) => a + r.n, 0)];
 console.log(`  TOTAL now ${tot(now).join('/')}  before ${tot(before).join('/')}`);
 check('rally rhythm (contacts 1.15-1.6 s apart, back-to-back strokes): >= 99% of swings detected', tot(now)[0] / tot(now)[1] >= 0.99, `(${tot(now).join('/')})`);
-check('rally rhythm, forehand rally with backswing up to 450 dps (realised ~1.15-1.2 s): all detected, <= 1 phantom swing in 144', tot(nowFh)[0] === tot(nowFh)[1] && nowFh.reduce((a, r) => a + r.extra, 0) <= 1, `(${tot(nowFh).join('/')}, ${nowFh.reduce((a, r) => a + r.extra, 0)} phantom)`);
-console.log('  known limit: a mixed fh/bh rally squeezed to ~1.28 s needs backswings > 320 deg/s; one such backswing (1 of 72) is itself reported as a weak swing and its refractory period then swallows the real one');
+check('rally rhythm, forehand rally with backswing up to 450 dps (realised ~1.15-1.2 s): all detected, <= 6 backswing events in 144 (the engine lets the real stroke replace them)', tot(nowFh)[0] === tot(nowFh)[1] && nowFh.reduce((a, r) => a + r.extra, 0) <= 6, `(${tot(nowFh).join('/')}, ${nowFh.reduce((a, r) => a + r.extra, 0)} phantom)`);
 check('regression guard: without the "rest ends a waving train" rule second swings were being swallowed', tot(before)[0] < tot(before)[1] * 0.8, `(${tot(before).join('/')})`);
 check('realised contact spacings reach <= 1.3 s (fastest the backswing cap allows)', rows.some((r) => r.gap <= 1300));
 
@@ -49,7 +48,7 @@ const res = {};
 for (const [name, cfg] of [['before', OLD], ['after', NEW]]) {
   const r = { d60: [], d100: [], ok: 0, n: 0, ts: [], pk: [], typ: 0 }; let seed = 7000;
   for (const st of [{ sloppy: 0, speed: 1, noise: 1 }, { sloppy: 0.6, speed: 0.85, noise: 2 }, { sloppy: 0.3, speed: 1.4, noise: 4 }]) for (const hand of ['R', 'L']) for (const hz of [60, 100]) for (const shot of ['topspin', 'flat', 'slice', 'lob']) for (const side of ['fh', 'bh']) for (let k = 0; k < 2; k++) {
-    const tr = genSwingTrace({ shot, side, hand, hz, seed: ++seed, ...st }); const g = createArcadeGesture({ hand, ...cfg }); const ev = []; for (const s of tr.samples) ev.push(...g.push(s)); r.n++;
+    const tr = genSwingTrace({ shot, side, hand, hz, seed: ++seed, ...st }); const g = createArcadeGesture({ hand, ...cfg }); const ev = []; for (const s of tr.samples) ev.push(...g.push(s).filter((e) => e.type === 'swing')); r.n++;
     if (ev.length === 1) { r.ok++; (hz === 60 ? r.d60 : r.d100).push(ev[0].emitDelayMs); r.ts.push(Math.abs(ev[0].ts - tr.truth.contactT)); r.pk.push(ev[0].speedDps / tr.truth.peakDps); if (ev[0].shot === shot) r.typ++; }
   }
   res[name] = r;

@@ -15,6 +15,7 @@ import { createRecognizer } from '../../../src/controller/gesture.js';
 export const ARCADE = Object.freeze({
   // recognizer options (see gesture.js DEFAULTS)
   startDps: 150, endDps: 90, minPeakDps: 320, decisionMs: 12, dropFrac: 0.85, forceMult: 2.5, refractoryMs: 420, preRollMs: 120, quietAbortMs: 220,
+  onsetDps: 230,          // |omega| that announces a swing (swingpre)
   // power mapping: peak |omega| (deg/s) -> 0..1, generous for casual swings
   powerLoDps: 280, powerHiDps: 950, powerGamma: 0.75, powerMin: 0.12,
   // shape thresholds (hand-path elevation `rise`, deg; `face` = hitting-face elevation, deg)
@@ -86,7 +87,7 @@ export function toSwingMessage(ev, { clockOffsetMs = 0, adjustMs = 0, override =
   const forced = !!override && override !== ev.shot;
   return {
     t: 'swing', shot: override || ev.shot, side: ev.side, power: ev.power, conf: override ? 1 : ev.conf,
-    ts: ev.ts + clockOffsetMs - adjustMs, speedDps: ev.speedDps,
+    ts: ev.ts + clockOffsetMs - adjustMs, speedDps: ev.speedDps, supersede: ev.supersede ? true : undefined,
     // a forced shot type: let the game use that type's own lift / spin instead of the measured ones
     lift: forced ? undefined : ev.lift, spin: forced ? undefined : ev.spin,
   };
@@ -136,7 +137,16 @@ export function createArcadeGesture(opts = {}) {
     refractoryMs: c.refractoryMs, dropFrac: c.dropFrac, forceMult: c.forceMult, preRollMs: c.preRollMs, quietAbortMs: c.quietAbortMs,
   };
   for (const k of ['hand', 'accSign', 'rotUnit', 'calibration']) if (opts[k] !== undefined) ro[k] = opts[k];   // undefined would override the recogniser defaults
+  ro.reopen = c.reopen !== false;
   const rec = createRecognizer(ro);
+  // swing onset: |omega| rises through onsetDps -> {type:'pre'}: the game can react ~100 ms before the peak is known
+  let onArm = true, onPk = 0, lastPre = -Infinity;
+  function onset(t, w) {
+    if (onArm && w > c.onsetDps && t - lastPre > 90) { onArm = false; onPk = w; lastPre = t; return true; }
+    onPk = Math.max(onPk, w);
+    if (!onArm && w < Math.max(c.onsetDps * 0.6, 0.45 * onPk)) { onArm = true; onPk = 0; }
+    return false;
+  }
   const maxima = [];                       // {t, w}: peaks of |omega| above shakeDps that were followed by a drop to 60 %
   let restFrom = null;
   let pk = { w: 0, t: 0 };                 // candidate peak being tracked
@@ -164,6 +174,7 @@ export function createArcadeGesture(opts = {}) {
     const out = [];
     const recEv = rec.push(s);
     const cur = rec.current();
+    if (cur && onset(cur.t, cur.w)) out.push({ type: 'pre', ts: cur.t });
     if (cur && tossDet.push(cur.t, cur.lw, cur.w, Math.asin(clamp(qrotVec(cur.q, [0, 1, 0])[2], -1, 1)) / DEG)) {
       tossT = cur.t; stats.tosses++;
       rec.clearRefractory();                      // a toss is not a swing and must never delay the swing that follows it
@@ -183,7 +194,7 @@ export function createArcadeGesture(opts = {}) {
       const conf = r2(cl.unsure ? 0.35 : clamp(0.55 + cl.margin / 12, 0.55, 1) * Math.sqrt(Math.max(sideConf, 0.25)));
       const swing = {
         type: 'swing', shot: cl.shot, side: ev.side, power: powerFromPeak(ev.speedDps, c), conf, ts: ev.ts,
-        speedDps: ev.speedDps, lift: ev.lift, spin: ev.spin,
+        speedDps: ev.speedDps, lift: ev.lift, spin: ev.spin, supersede: !!ev.supersede,
         // diagnostics (not sent): path elevation, face elevation, recogniser's own opinion, delay between peak and emit
         rise: f.rise, face: f.face, unsure: cl.unsure, rawShot: ev.shot, emitDelayMs: Math.max(0, r2(s.t - ev.ts)),
       };

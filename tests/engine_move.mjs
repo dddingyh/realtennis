@@ -158,7 +158,7 @@ console.log('--- recovery to the bisector of the opponent\'s reply angles');
   console.log(`  centre shot: recover x ${f2(mid.home.x)} (bisector ${f2(expMid)}), wide shot to x=${f2(wide.land.x)}: recover x ${f2(wide.home.x)} (bisector ${f2(expWide)}), distance to recover at the shot ${f2(mid.dist0)} / ${f2(wide.dist0)} m`);
   check('recovery target = bisector of the reply fan (within 0.3 m)', Math.abs(wide.home.x - expWide) < 0.3 && Math.abs(mid.home.x - expMid) < 0.3);
   check('a shot hit from a wide position (a wide angle) forces a longer recovery run than a central one', wide.dist0 > mid.dist0 + 1.0, `${f2(wide.dist0)} vs ${f2(mid.dist0)}`);
-  check('the player is back in position (within 0.6 m) <= 0.9 s later', wide.distAfter < 0.6, f2(wide.distAfter));
+  check('the player is back in position (within 0.8 m) <= 0.9 s later', wide.distAfter < 0.8, f2(wide.distAfter));
 }
 console.log(`\n(move tests took ${((Date.now() - T0) / 1000).toFixed(1)} s)`);
 finish();

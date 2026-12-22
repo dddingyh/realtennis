@@ -44,6 +44,7 @@ export class RemoteAdapter {
     switch (msg.t) {
       case 'hello': this.hand = msg.hand === 'L' ? 'L' : 'R'; this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
       case 'swing': this._swing(msg); break;
+      case 'swingpre': if (!this.paused && this.sim && typeof this.sim.swingPre === 'function') this.sim.swingPre(this.i); break;
       case 'btn': this._btn(msg); break;
       default: break;                // 'tilt' etc. are irrelevant: the character moves by itself
     }
@@ -66,7 +67,7 @@ export class RemoteAdapter {
     sim.swing(this.i, {
       shot, power: fin(msg.power) ? clamp(msg.power, 0, 1) : 0.6, ageMs, source: 'remote',
       side: msg.side === 'fh' || msg.side === 'bh' ? msg.side : 'auto', conf: msg.conf,
-      lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps,
+      lift: forced || !fin(msg.lift) ? null : msg.lift, spin: forced || !fin(msg.spin) ? null : msg.spin, speedDps: msg.speedDps, supersede: msg.supersede === true,
     });
   }
 

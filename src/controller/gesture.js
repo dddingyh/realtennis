@@ -73,6 +73,8 @@ export const DEFAULTS = Object.freeze({
   aimFullDeg: 30,      // face yaw (deg) at contact that maps to aimX = +-1
   accSign: 1,          // -1 for platforms whose accelerationIncludingGravity has inverted sign (older iOS)
   rotUnit: 'auto',     // 'deg' | 'rad' | 'auto'
+  reopen: false,       // true: a comparable swing in the OPPOSITE direction may open during the refractory period (backswing, then the real stroke)
+  reopenFrac: 0.8,     // ... it must reach this share of the previous peak
 });
 
 // Feature vector order used by the classifier.
@@ -106,7 +108,7 @@ export function createRecognizer(opts = {}) {
   let state = 'idle';                  // idle | active | cool
   let win = null;                      // {startT, peak, tPeak, tLast}
   let refractoryUntil = -Infinity;
-  let lastSwing = null;
+  let lastSwing = null, last = null;
   let tiltHeld = [0, 0], tiltSm = [0, 0], tiltHoldUntil = -Infinity, lastTiltT = -Infinity, lastTiltSent = [NaN, NaN], lastTiltSentT = -Infinity;
   let tiltDeg = [0, 0];
   let wPrev = 0, sm = 0;
@@ -449,7 +451,17 @@ export function createRecognizer(opts = {}) {
     sm = 0.5 * (w + wPrev); wPrev = w;
 
     // ---- swing state machine ----
-    if (state === 'cool') { if (t > refractoryUntil && sm < cfg.startDps) state = 'idle'; }
+    if (state === 'cool') {
+      if (t > refractoryUntil && sm < cfg.startDps) state = 'idle';
+      else if (cfg.reopen && last) {
+        const yaw = rec.ww[2] / DEG;
+        if (sm < 0.45 * last.peak) last.dipped = true;
+        const opp = yaw * last.yaw < 0;                                   // backswing -> stroke; or a fast recovery followed by a stroke to the same side
+        if (last.dipped && t - last.tPeak > (opp ? 230 : 300) && t - last.tPeak < 900 && w > Math.max(cfg.minPeakDps, (opp ? cfg.reopenFrac : 0.85) * last.peak)) {
+          state = 'active'; win = { startT: last.tPeak + 40, peak: w, tPeak: t, tLast: t, t0: t, supersede: true };
+        }
+      }
+    }
     if (state === 'idle') {
       if (sm > cfg.startDps && t > refractoryUntil) {
         state = 'active';
@@ -461,6 +473,8 @@ export function createRecognizer(opts = {}) {
       const sinceP = t - win.tPeak;
       if (win.peak >= cfg.minPeakDps && ((sinceP >= cfg.decisionMs && sm < cfg.dropFrac * win.peak) || sinceP >= cfg.decisionMs * cfg.forceMult)) {
         emitSwing(out);
+        if (win.supersede) out[out.length - 1].supersede = true;
+        last = { peak: win.peak, tPeak: win.tPeak, yaw: lastSwing.feat.yaw || 0, dipped: false };
         refractoryUntil = win.tPeak + cfg.refractoryMs;
         tiltHoldUntil = t + cfg.tiltHoldMs;
         state = 'cool'; win = null;
@@ -531,6 +545,6 @@ export function createRecognizer(opts = {}) {
     current() { const b = buf[buf.length - 1]; return b ? { t: b.t, q: b.q, ww: b.ww, lw: b.lw, w: b.w } : null; },
     // forget the refractory period (a toss / serve lift is not a swing, so it must never delay the next real swing)
     clearRefractory() { refractoryUntil = -Infinity; if (state === 'cool') state = 'idle'; },
-    reset() { q = null; prev = null; buf.length = 0; state = 'idle'; win = null; refractoryUntil = -Infinity; },
+    reset() { q = null; prev = null; buf.length = 0; state = 'idle'; win = null; last = null; refractoryUntil = -Infinity; },
   };
 }

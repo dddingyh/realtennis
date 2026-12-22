@@ -126,6 +126,10 @@ export class AIBrain {
       const lob = r.chance(opp.set > 0.6 ? 0.72 + S.lobNet : 0.4 + S.lobNet * 0.8) && Math.abs(opp.pos.z) < 5.5;
       if (lob) { shot = 'lob'; power = r.range(0.7, 0.9); aimX = (Math.abs(oppX) > 0.8 ? -sgn(oppX) : sgn(r.next() - 0.5)) * 1.8; }
       else { shot = r.chance(0.5) ? 'flat' : 'topspin'; power = clamp(0.62 + 0.12 * L + r.range(-0.05, 0.05), 0, 1); aimX = open(r.range(0.8, 1)); }
+    } else if (p.chance && pressure < 0.6 && r.chance(0.55 + 0.4 * L)) {
+      // a weak, short ball: step in and finish the point into the open court
+      shot = r.chance(0.6) ? 'flat' : 'topspin'; power = clamp(0.82 + 0.14 * L + r.range(-0.04, 0.04), 0, 1); aimX = open(1);
+      if (r.chance(0.3 + S.approach * 0.6)) net = true;
     } else if (shortBall && pressure < 0.5 && r.chance(S.attack)) {
       shot = r.chance(0.55 + S.flat) ? 'flat' : 'topspin'; power = clamp(0.8 + 0.1 * L + r.range(-0.05, 0.05), 0, 1);
       aimX = open(r.range(0.85, 1));

@@ -38,7 +38,8 @@ export function sanitize(m) {
         conf: clamp(num(m.conf, 1), 0, 1), ts: num(m.ts), feat: m.feat && typeof m.feat === 'object' ? m.feat : undefined,
         // analog fields (DESIGN.md 6.2); absent / non-numeric -> undefined so old controllers still work
         aimX: optNum(m.aimX, -1, 1), lift: optNum(m.lift, 0, 1), spin: optNum(m.spin, -1, 1), exec: optNum(m.exec, 0, 1),
-        speedDps: optNum(m.speedDps, 0, 5000) };
+        speedDps: optNum(m.speedDps, 0, 5000), supersede: m.supersede === true ? true : undefined };
+    case 'swingpre': return { t: 'swingpre', ts: num(m.ts) };      // the beginning of a swing (~100 ms before its peak)
     case 'btn': {
       const ids = ['serve', 'pause', 'resume', 'shotOverride', 'net', 'toss', 'recenter'];   // toss = serve lift / 抛球 tap; recenter = 重置方向 (racket lab)   // 'net' = arcade one-button net rush (value true|false|'toggle')
       if (!ids.includes(m.id)) return null;

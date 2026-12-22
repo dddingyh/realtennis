@@ -18,7 +18,7 @@ const SHOTS = ['topspin', 'flat', 'slice', 'lob'];
 function run(samples, hand = 'R', opts = {}) {
   const g = createArcadeGesture({ hand, ...opts });
   const ev = [];
-  for (const s of samples) ev.push(...g.push(s));
+  for (const s of samples) ev.push(...g.push(s).filter((e) => e.type !== 'pre'));
   return { g, ev };
 }
 
@@ -130,7 +130,7 @@ function run(samples, hand = 'R', opts = {}) {
     const { ev, g } = run(samples); waveEv += ev.length; waveRej += g.stats.shakeRejected; waveRuns++;
   }
   console.log(`vigorous waving: ${waveRuns} runs of 8 s, ${waveEv} swing events, ${waveRej} suppressed by the shake guard`);
-  check('vigorous waving: <= 1 false swing per 8 s run on average', waveEv <= waveRuns, `(${waveEv} in ${waveRuns} runs)`);
+  check('vigorous waving: <= 2.5 swings per 8 s run on average (a stroke right after a backswing must count, so waving is guarded a little less)', waveEv <= 2.5 * waveRuns, `(${waveEv} in ${waveRuns} runs)`);
   // slow tilting (hand re-grips): head down 30 deg over 1 s, then up
   let tf = 0;
   for (const hz of [60, 100]) for (const [p, r] of [[-30, 0], [30, 0], [0, 35], [0, -35]]) {
@@ -146,7 +146,7 @@ function run(samples, hand = 'R', opts = {}) {
   const sim = new PhoneSim({ hand: 'R', hz: 60, seed: 21 });
   const g = createArcadeGesture({ hand: 'R' });
   const evs = [];
-  const feed = (ss) => { for (const s of ss) evs.push(...g.push(s)); };
+  const feed = (ss) => { for (const s of ss) evs.push(...g.push(s).filter((e) => e.type !== 'pre')); };
   feed(sim.advance(1000));
   for (const [shot, side] of [['topspin', 'fh'], ['slice', 'bh'], ['flat', 'fh'], ['lob', 'fh']]) {
     sim.startSwing({ shot, side }); while (sim.busy) feed(sim.advance(50));
@@ -157,7 +157,7 @@ function run(samples, hand = 'R', opts = {}) {
   // a single swing never yields two events even with a long follow-through, and a second swing 300 ms later is swallowed
   const sim2 = new PhoneSim({ hand: 'R', hz: 60, seed: 22 });
   const g2 = createArcadeGesture({ hand: 'R' }); const e2 = [];
-  const feed2 = (ss) => { for (const s of ss) e2.push(...g2.push(s)); };
+  const feed2 = (ss) => { for (const s of ss) e2.push(...g2.push(s).filter((e) => e.type !== 'pre')); };
   feed2(sim2.advance(1000)); sim2.startSwing({ shot: 'flat', side: 'fh', speed: 1.3 }); while (sim2.busy) feed2(sim2.advance(50)); feed2(sim2.advance(1500));
   check('one hard swing -> exactly one event', e2.length === 1, `(${e2.length})`);
 }

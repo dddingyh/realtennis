@@ -79,7 +79,7 @@ console.log('timing windows');
     if (r && r.hit) { qW.push(r.hit.quality); const f = flightInfo(sim); nW++; if (f.netHit || !f.landing || !f.landing.in) outW++; }
     const p = feedAndSwing(0, 1.5, 0, { seed: 40 + s }); if (p.r && p.r.hit) qP.push(p.r.hit.quality);
   }
-  check('wide mishits are weak and usually error', outW / nW >= 0.55 && mean(qW) < mean(qP) - 0.2, `error ${(100 * outW / nW).toFixed(0)}%  q wide ${f2(mean(qW))} vs perfect ${f2(mean(qP))}`);
+  check('far mistimed swings are weak, but the assist keeps most of them in play', outW / nW <= 0.35 && mean(qW) < mean(qP) - 0.2, `error ${(100 * outW / nW).toFixed(0)}%  q wide ${f2(mean(qW))} vs perfect ${f2(mean(qP))}`);
   // an early swing is buffered: connects at the contact moment, not at the key press
   const sim = mkSim({ seed: 9 });
   sim.debugFeed(1, { target: { x: 1, z: HALF - 3 }, speedKmh: 98 });
@@ -104,7 +104,7 @@ console.log('power -> pace');
   }
   console.log('   power .1 .3 .5 .7 .9 1.0 -> km/h: ' + sp.map(f1).join(' '));
   check('pace increases monotonically with power', sp.every((x, k) => k === 0 || x > sp[k - 1]));
-  check('rally pace within the arcade range (70..135 km/h for topspin)', sp[0] >= 65 && sp[5] <= 140, `${f1(sp[0])}..${f1(sp[5])}`);
+  check('rally pace within the arcade range (70..145 km/h for topspin)', sp[0] >= 65 && sp[5] <= 146, `${f1(sp[0])}..${f1(sp[5])}`);
 }
 
 // ------------------------------------------------------------------ 4. shot types
@@ -223,7 +223,7 @@ console.log('latency compensation (ageMs)');
       `${la ? la.timingMs : '-'} vs ${lb ? lb.timingMs : '-'} ms, target x ${la ? f2(la.target.x) : '-'} vs ${lb ? f2(lb.target.x) : '-'}, landing diff ${f2(dBall)} m`);
   }
   // without compensation the same delayed swing would read as 100 ms later
-  const c = (() => { const sim = mkSim({ seed: 21 }); sim.debugFeed(1, { target: { x: 0.5, z: HALF - 3 }, speedKmh: 98 }); stepWhile(sim, () => !sim.P[0].plan); stepTo(sim, Math.round((sim.P[0].plan.tContact + 0.01 + 0.1) * 120) / 120); sim.swing(0, { shot: 'topspin', power: 0.6, ageMs: 0, source: 'remote' }); return sim.lastShot; })();
+  const c = (() => { const sim = mkSim({ seed: 21 }); sim.setLag(0, 0); sim.debugFeed(1, { target: { x: 0.5, z: HALF - 3 }, speedKmh: 98 }); stepWhile(sim, () => !sim.P[0].plan); stepTo(sim, Math.round((sim.P[0].plan.tContact + 0.01 + 0.1) * 120) / 120); sim.swing(0, { shot: 'topspin', power: 0.6, ageMs: 0, source: 'remote' }); return sim.lastShot; })();
   const d = run(10, 100, 1).lastShot;
   check('without ageMs the delayed swing reads ~100 ms later', c && d && c.timingMs - d.timingMs > 80, `${c ? c.timingMs : '-'} vs ${d ? d.timingMs : '-'}`);
 }

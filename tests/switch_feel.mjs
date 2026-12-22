@@ -144,7 +144,7 @@ const toServing = (seed = 1) => { const sim = mkSim({ seed, timeScale: 1 }); ste
 console.log('4. no swing swallowed');
 {
   let swings = 0, starts = 0;
-  const sim = mkSim({ seed: 31, timeScale: 1 });
+  const sim = mkSim({ seed: 31, timeScale: 1 }); sim.setLag(0, 60);
   const gaps = [0.1, 0.14, 0.2, 0.3, 0.12, 0.5, 0.16];
   for (let k = 0; k < 25; k++) {
     stepWhile(sim, () => sim.phase !== 'rally', 4000);
@@ -154,7 +154,7 @@ console.log('4. no swing swallowed');
     const tc = sim.P[0].plan.tContact;
     // swing 1 hits; swing 2 follows `gap` after the contact (the follow-through is still on screen): it must show a swing too
     const gap = gaps[k % gaps.length];
-    for (const [when, label] of [[tc - 0.45, 'hit'], [tc + gap, 'next']]) {
+    for (const [when, label] of [[tc - 0.2, 'hit'], [tc + gap, 'next']]) {
       stepTo(sim, when); flush(sim);
       const before = sim.log.length; swings++;
       sim.swing(0, { shot: 'topspin', power: 0.6, source: 'remote', ageMs: 60 });

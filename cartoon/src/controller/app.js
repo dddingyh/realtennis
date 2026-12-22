@@ -227,7 +227,7 @@ function waitForSamples(ms) {
 // ---------------------------------------------------------------- swing pipeline
 function feed(s) {
   S.samples++;
-  for (const ev of gesture.push(s)) { if (ev.type === 'toss') onToss(ev); else if (ev.type === 'swing') onSwing(ev); }
+  for (const ev of gesture.push(s)) { if (ev.type === 'toss') onToss(ev); else if (ev.type === 'swing') onSwing(ev); else if (ev.type === 'pre' && S.mode === 'play' && !S.paused && S.phase === 'rally') send({ t: 'swingpre', ts: ev.ts + S.clockOffset }); }
   if (S.pose) streamPose();
 }
 // ~60 Hz pose stream (unreliable channel) built from the recognizer's OWN fused orientation: the lab shows what the detector sees.

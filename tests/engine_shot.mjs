@@ -187,7 +187,7 @@ console.log('--- timing -> target x is symmetric in effect (aimPreview, 95 km/h 
   }
   const a = rows['middle fh'].out, b = rows['left-hander middle fh'].out;
   check('left-hander is the exact mirror image of the right-hander', a.every((o, k) => Math.abs(o.x + b[k].x) < 0.25));
-  check('beyond the full windows the ball is dragged wide (out)', !rows['middle fh'].out[TS.indexOf(190)].inCourt && !rows['middle fh'].out[TS.indexOf(-260)].inCourt);
+  check('aim assist: even far beyond the full windows a human still aims inside the lines', rows['middle fh'].out.every((o) => o.inCourt && Math.abs(o.x) <= 3.9));
   const g = go(0, 0.2, 100, { seed: 11 }).h, g2 = go(0, 0.2, 0, { seed: 11 }).h;
   check('a +100 ms late swing is a clean hit with the same direction the preview promised (+-0.7 m)', g && g.timing !== 'wide' && g.mishit !== 'frame' && Math.abs(g.target.x - rows['middle fh'].out[TS.indexOf(100)].x) < 0.7, g ? `${g.timing}, target ${f2(g.target.x)}, q ${f2(g.quality)}` : 'no hit');
 }
@@ -200,7 +200,7 @@ console.log('--- first-bounce apex of rally shots (solver-simulated apex of the 
     let g = 0;
     while (sim.phase !== 'match-over' && g++ < 60 * 1500) {
       sim.step(1 / 60);
-      for (const e of sim.drainEvents()) if (e.type === 'hit' && !e.serve && e.bounceApex != null && e.bounceApex > 0.1) { (by[e.shot] = by[e.shot] || []).push(e.bounceApex); all.push(e.bounceApex); }
+      for (const e of sim.drainEvents()) if (e.type === 'hit' && !e.serve && e.bounceApex != null && e.bounceApex > 0.1 && !e.save) { (by[e.shot] = by[e.shot] || []).push(e.bounceApex); all.push(e.bounceApex); }
     }
   }
   const pc = (a, q) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
