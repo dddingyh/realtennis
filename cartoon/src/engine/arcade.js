@@ -152,7 +152,18 @@ export class ArcadeSim2 {
   }
   /** The swing on record was probably the backswing and the phone has since announced another one: wait for it (a deliberately late stroke arrives after tHit). */
   /** A lob is still above the racket: the swing waits for it (it is falling, so this takes a moment only). */
-  _tooHigh(p, pl) { return (pl.kind === 'smash' || this.b.pos.y > this.K.REACH_Y + 0.2) && this.b.vel.y < 0 && this.b.pos.y > this.K.SMASH_HIT_Y && this.time < pl.tContact + 0.6; }
+  _tooHigh(p, pl) { if (pl.over) return false; return (pl.kind === 'smash' || this.b.pos.y > this.K.REACH_Y + 0.2) && this.b.vel.y < 0 && this.b.pos.y > this.K.SMASH_HIT_Y && this.time < pl.tContact + 0.6; }
+  /** Overhead: the first moment from now on at which a jump gets the racket to the ball (no waiting for it to drop), or null if it never comes into reach. */
+  _smashAt(p, pl) {
+    const pr = p.pred; if (!pr || !pr.path) return null; const K = this.K, b0 = this.b.bounces;
+    for (const s of pr.path) {
+      const t = pr.t0 + s.t; if (t < this.time - 1e-6) continue; if (s.b > b0 + (pl.pre ? 0 : 1)) break;
+      if (s.y > K.SMASH_HIT_Y || s.y < 1.9 || Math.sign(s.z) !== p.facing || Math.abs(s.z) < 0.7) continue;
+      const left = Math.max(0, t - this.time), f = p.facing, dx = s.x - p.pos.x, dz = (s.z - p.pos.z) * -f - 0.3, far = Math.max(0, Math.hypot(dx, Math.min(0, dz + 0.3) + Math.max(0, dz - 0.6)) - left * K.VMAX * 0.55);
+      if (far <= K.SMASH_NOW_R) return { t, s };
+    }
+    return null;
+  }
   _strokeComing(p, pl) {
     return p.preAt > pl.swingRt + 0.02 && this._rt < p.preUntil && this.time < pl.tContact + this._biasSim(p) + this.K.REMOTE.T_MISS_LATE;
   }
@@ -311,16 +322,21 @@ export class ArcadeSim2 {
     const win = this._win(src);
     if (!plan || plan.expired) { this._airSwing(p, req, 'noball', src === 'remote'); return true; }      // on the phone this is usually the recovery after a stroke or an early backswing: shown, but not reported as a miss
     const t = ts - (plan.tContact - lagUsed + this._biasSim(p) * (src === 'remote' ? 1 : 0));       // ideal swing moment = natural contact - latency + the player's own rhythm
-    if (src === 'remote' && t < -win.T_MISS) { plan.tooEarly = req; p.lastSwingAt = this.time; return true; }      // most likely a backswing: the character winds up; it only counts as a miss if nothing follows
-    if (t < -win.T_MISS || t > win.T_MISS_LATE) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
+    const kind0 = this._kindFor(plan, req), over = kind0 === 'smash' && t < win.T_PERFECT && t > -this.K.SMASH_EARLY ? this._smashAt(p, plan) : null;      // overhead: hit it as soon as it can be reached
+    if (!over && src === 'remote' && t < -win.T_MISS) { plan.tooEarly = req; p.lastSwingAt = this.time; return true; }      // most likely a backswing: the character winds up; it only counts as a miss if nothing follows
+    if (!over && (t < -win.T_MISS || t > win.T_MISS_LATE)) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
     // the phone thinks this was only the take-back / loop (slower than usual, or turning the other way): give the stroke a moment to follow
     const prep = src === 'remote' && !!(o.prep || ((o.side === 'fh' || o.side === 'bh') && o.side !== plan.side && !redo));
-    plan.swing = { ts, t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
+    plan.swing = { ts, t: over ? Math.max(t, -win.T_PERFECT) : t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
     const wait = src === 'remote' && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
     plan.tHit = plan.tContact + wait; plan.swingRt = wait || prep ? this._rt : Infinity;
     if (prep) plan.tHit = Math.max(plan.tHit, Math.min(this.time + this.K.PREP_WAIT, plan.tContact + this._biasSim(p) + 0.2));
+    if (over) {
+      plan.over = true; plan.tHit = Math.max(over.t, this.time); plan.swingRt = Infinity; plan.kind = 'smash'; plan.side = 'fh';
+      plan.P = { x: over.s.x, y: over.s.y, z: over.s.z }; plan.stand = plan.standTrue = this._standFor(p, 'fh', plan.P, 'smash'); plan.pub.kind = 'smash'; plan.pub.side = 'fh'; plan.pub.contact = { ...plan.P };
+    }
     const tr = Math.max(this.time, plan.tHit);
     // The character starts to swing NOW (time-warped so the racket meets the ball at tr): wind-up shown from the moment the swing arrives.
     p.sw = { tr, kind, shot: kind === 'volley' || kind === 'smash' ? kind : req, side: plan.side, dpre: clamp(tr - this.time + 0.1, 0.1, 0.9), done: false, whiff: false, t0: redo && p.sw ? p.sw.t0 : this.time };
@@ -1186,7 +1202,7 @@ export class ArcadeSim2 {
     const fPace = clamp(1 - (side === 'bh' ? K.PACE_PEN_BH : K.PACE_PEN_FH) * Math.max(0, vIn - 22), 0.55, 1);
     const y = B.pos.y;
     let fH = 1;
-    const lo = kind === 'volley' ? 0.7 : 0.6, hi = kind === 'volley' ? 1.9 : kind === 'smash' ? 3.0 : p.chance ? 2.2 : 1.45;      // a high, weak ball inside the court is there to be put away
+    const lo = kind === 'volley' ? 0.7 : 0.6, hi = kind === 'volley' ? 1.9 : kind === 'smash' ? 3.35 : p.chance ? 2.2 : 1.45;      // a high, weak ball inside the court is there to be put away
     if (y < lo) fH = 1 - 0.4 * clamp((lo - y) / 0.4, 0, 1);
     else if (y > hi) fH = 1 - 0.3 * clamp((y - hi) / 1.0, 0, 1);
     // heavy incoming topspin kick above the shoulder is hard to handle (slice / lob much less so)

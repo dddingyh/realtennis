@@ -32,8 +32,9 @@ export const LUNGE = 0.30;
 export const REACH_Y = 2.35;
 // professional style: pace / quality factor for a mere wrist flick (form 0) and for a complete swing (form 1)
 export const FORM_V = [0.62, 1.08], FORM_Q = [0.6, 1.12], FORM_SPIN = [0.6, 1.15];
-export const SMASH_HIT_Y = 2.75, SMASH_REACH = 0.9;      // an overhead swing waits until the ball has dropped to racket height; how far beyond normal reach a jump-smash still gets it
-export const SMASH_Y = 3.05;
+export const SMASH_HIT_Y = 3.25, SMASH_REACH = 0.9;      // highest ball a jump-smash meets; how far beyond normal reach it still gets it
+export const SMASH_NOW_R = 1.5, SMASH_EARLY = 1.1;       // an overhead swing hits at the first moment the ball is inside this horizontal radius below SMASH_HIT_Y; how early such a swing may come (s)
+export const SMASH_Y = 3.2;
 
 // ---- phases (s)
 export const TIMING = { prep: 1.25, pointOver: 1.7, changeover: 2.6, matchOver: 4, serveRetry: 0.8 };

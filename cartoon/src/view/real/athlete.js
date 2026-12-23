@@ -2,6 +2,7 @@
 // dressed in kit, driven by the stroke motion in moves.js. createCharacter(look) -> { object3d, ready, update(playerState, dt, ctx), setLook, dispose, anchor }
 import * as THREE from 'three';
 import { Motion, ik } from './moves.js';
+import { Arm, ang, rot } from './arm.js';
 
 export const DEFAULT_LOOKS = [
   { id: 'a1', name: '奥尔德', en: 'Alder', body: 'm1', skin: '#dba67f', hair: '#4a3222', shirt: '#f4f6f8', trim: '#1f6fd0', shorts: '#1b2a49', shoes: '#f5f7fa', accent: '#1f6fd0', racket: '#1f4fa8', band: '#f4f6f8' },
@@ -12,6 +13,7 @@ export const DEFAULT_LOOKS = [
   { id: 'b3', name: '森澪', en: 'Mori', body: 'f3', skin: '#e8bb98', hair: '#1d1a1e', shirt: '#f7f7f8', trim: '#2b8a57', shorts: '#2b8a57', shoes: '#ffffff', accent: '#2b8a57', racket: '#2b8a57', visor: '#2b8a57' },
 ];
 for (const l of DEFAULT_LOOKS) l.portrait = new URL(`../../../assets/athletes/face_${l.id}.webp`, import.meta.url).href;
+const arr = (v, unit) => { const l = unit ? v.length() || 1 : 1; return [v.x / l, v.y / l, v.z / l]; };
 const cache = new Map(), V = THREE.Vector3, Q = THREE.Quaternion, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t;
 const BASE = new URL('../../../assets/athletes/', import.meta.url).href;
 export function loadBody(id) {
@@ -95,7 +97,7 @@ export function createCharacter(look) {
     const rk = racketMesh(L.racket); rig.add(rk);
     const tg = new THREE.BufferGeometry(), tp = new Float32Array(TRAIL * 6), tc = new Float32Array(TRAIL * 8).fill(1); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3).setUsage(THREE.DynamicDrawUsage)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 4).setUsage(THREE.DynamicDrawUsage)); const ti = []; for (let i = 0; i < TRAIL - 1; i++) ti.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); tg.setIndex(ti); const trail = new THREE.Mesh(tg, keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }))); trail.frustumCulled = false; trail.renderOrder = 4; rig.add(trail);
     object3d.add(rig);
-    const arm = (s) => { const u = D(`upperarm01.${s}`, `lowerarm01.${s}`), f = D(`lowerarm01.${s}`, `wrist.${s}`), n = new V().crossVectors(u, new V(0, 0, 1)).normalize(), k = D(`wrist.${s}`, `finger3-1.${s}`), ac = D(`finger5-1.${s}`, `finger2-1.${s}`).normalize(); const palm = new V().crossVectors(k, ac).normalize(), th = D(`finger1-1.${s}`, `finger1-3.${s}`); if (th.dot(palm) < 0) palm.negate(); return { s, u, f, n, lu: u.length(), lf: f.length(), k, ac, palm, gripSign: new V().crossVectors(ac, k).dot(palm) > 0 ? 1 : -1, fing: [1, 2, 3, 4, 5].map((q) => [1, 2, 3].map((j) => ix[`finger${q}-${j}.${s}`])) }; };
+    const arm = (s) => { const u = D(`upperarm01.${s}`, `lowerarm01.${s}`), f = D(`lowerarm01.${s}`, `wrist.${s}`), n = new V().crossVectors(u, new V(0, 0, 1)).normalize(), k = D(`wrist.${s}`, `finger3-1.${s}`), ac = D(`finger5-1.${s}`, `finger2-1.${s}`).normalize(); const palm = new V().crossVectors(k, ac).normalize(), th = D(`finger1-1.${s}`, `finger1-3.${s}`); if (th.dot(palm) < 0) palm.negate(); return { s, u, f, n, lu: u.length(), lf: f.length(), k, ac, palm, side: Math.sign(u.x), gripSign: new V().crossVectors(ac, k).dot(palm) > 0 ? 1 : -1, fing: [1, 2, 3, 4, 5].map((q) => [1, 2, 3].map((j) => ix[`finger${q}-${j}.${s}`])) }; };
     const leg = (s) => { const u = D(`upperleg01.${s}`, `lowerleg01.${s}`), f = D(`lowerleg01.${s}`, `foot.${s}`); return { s, u, f, n: new V().crossVectors(u, new V(0, 0, -1)).normalize(), lu: u.length(), lf: f.length() }; };
     const ls = sideR === 'R' ? 'L' : 'R', A = { r: arm(sideR), l: arm(ls) }, G = { r: leg(sideR), l: leg(ls) }, W = meta.bones.map(() => new Q());
     const dim = { hip: rest[ix['upperleg01.L']].y + 0.0, thigh: G.r.lu, shin: G.r.lf, ankle: rest[ix['foot.L']].y, spine: rest[ix['shoulder01.L']].y - rest[ix['upperleg01.L']].y + 0.0, shoulderX: S.sx, hipX: Math.abs(rest[ix['upperleg01.L']].x), upper: A.r.lu, fore: A.r.lf + 0.055, sweet: 0.505, head: 0.12 };
@@ -119,12 +121,14 @@ export function createCharacter(look) {
       const a = arms[i], s = a.s, tgt = Hh[i], hold = i === 0 || two > 0.5;
       // shoulder girdle: the blade slides toward the reach
       const sh = put(`clavicle.${s}`), S0 = v2.copy(rest[ix[`upperarm01.${s}`]]).sub(rest[ix[`clavicle.${s}`]]).applyQuaternion(cq).clone(), want = tgt.clone().sub(sh).normalize(), dir = S0.clone().normalize(); q1.setFromUnitVectors(dir, want); q2.identity().slerp(q1, 0.16); W[ix[`clavicle.${s}`]].copy(q2).multiply(cq); put(`clavicle.${s}`); W[ix[`shoulder01.${s}`]].copy(W[ix[`clavicle.${s}`]]); put(`shoulder01.${s}`); const P = put(`upperarm01.${s}`).clone();
-      // hand frame: the handle lies across the palm, the wrist stays as straight as the grip allows
-      const el = [0, 0, 0], wr = tgt.clone(), pa = [P.x, P.y, P.z]; let fd = tgt.clone().sub(P).normalize(); const hq2 = new Q();
-      for (let k = 0; k < 2; k++) { if (hold) { aim(hq2, a.ac, a.k, axis, fd); wr.copy(a.k).multiplyScalar(-0.92).addScaledVector(a.palm, -0.022).applyQuaternion(hq2).add(tgt); } else { hq2.setFromUnitVectors(v3.copy(a.f).normalize(), fd); wr.copy(a.k).multiplyScalar(-0.8).applyQuaternion(hq2).add(tgt); } const c = [wr.x, wr.y, wr.z]; ik(pa, c, a.lu, a.lf, o.pole[i], el); wr.set(...c); fd.set(wr.x - el[0], wr.y - el[1], wr.z - el[2]).normalize(); }
-      const u = new V(el[0] - P.x, el[1] - P.y, el[2] - P.z), f = wr.clone().sub(new V(...el)), n = new V().crossVectors(u, f); if (n.lengthSq() < 1e-6) n.crossVectors(u, new V(0, 0, 1)); n.normalize();
-      aim(W[ix[`upperarm01.${s}`]], a.u, a.n, u, n); put(`upperarm01.${s}`); W[ix[`upperarm02.${s}`]].copy(W[ix[`upperarm01.${s}`]]); put(`upperarm02.${s}`); aim(W[ix[`lowerarm01.${s}`]], a.f, a.n, f, n);
-      if (!hold) hq2.copy(W[ix[`lowerarm01.${s}`]]); q1.copy(W[ix[`lowerarm01.${s}`]]); put(`lowerarm01.${s}`); W[ix[`lowerarm02.${s}`]].copy(q1).slerp(hq2, 0.45); put(`lowerarm02.${s}`); W[ix[`wrist.${s}`]].copy(hq2); put(`wrist.${s}`);
+      // an elbow and a grip that stay inside the range of human joints (arm.js); twist is spread along the bones so the skin does not wring
+      if (!a.ik) { const cr = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], u0 = arr(a.u, 1), f0 = arr(a.f, 1), n0 = arr(a.n); a.ik = new Arm({ side: a.side, lu: a.lu, lf: a.lf, hand: a.k.length() * 0.92 }); a.tu0 = ang(a.ik.hinge0(u0, cr), n0, u0); a.ik.tf0 = a.tf0 = ang(n0.map((x) => x * a.side), arr(a.palm), f0); }
+      const cb = [arr(v1.set(1, 0, 0).applyQuaternion(cq)), arr(v1.set(0, 1, 0).applyQuaternion(cq)), arr(v1.set(0, 0, 1).applyQuaternion(cq))], back = i === 0 && o.back;
+      const r = a.ik.solve(arr(P), arr(tgt), hold ? o.racketA : null, o.pole[i], cb, [0, 0.1, back ? -1 : 1], hold ? 0.10 + 0.22 * (o.cw || 0) : 0, dt, o.cw || 0), T3 = (q) => new V(q[0], q[1], q[2]), u = T3(r.u), f = T3(r.f), tw = Math.max(-1.9, Math.min(1.9, Math.atan2(Math.sin(r.tu - a.tu0), Math.cos(r.tu - a.tu0)))), tf = r.tf - a.tf0, hq2 = new Q(); a.last = r;
+      aim(W[ix[`upperarm01.${s}`]], a.u, a.n, u, T3(rot(r.n, r.u, -tw * 0.5))); put(`upperarm01.${s}`); aim(W[ix[`upperarm02.${s}`]], a.u, a.n, u, T3(rot(r.n, r.u, -tw * 0.1))); put(`upperarm02.${s}`);
+      aim(W[ix[`lowerarm01.${s}`]], a.f, a.n, f, T3(rot(r.n, r.f, tf * 0.18))); put(`lowerarm01.${s}`); aim(W[ix[`lowerarm02.${s}`]], a.f, a.n, f, T3(rot(r.n, r.f, tf * 0.68))); put(`lowerarm02.${s}`);
+      aim(hq2, a.k, a.ac, T3(r.k), T3(r.across)); W[ix[`wrist.${s}`]].copy(hq2); const wp = put(`wrist.${s}`);
+      if (hold) { const g = v1.copy(a.k).multiplyScalar(0.92).applyQuaternion(hq2).add(wp).addScaledVector(T3(r.pn), 0.022); if (i === 0) { Hh[0].copy(g); axis.set(...r.A); o.racketA = r.A; if (two > 0.5) Hh[1].copy(g).addScaledVector(axis, 0.09); } }
       const curl = hold ? [[0.35, 0.5, 0.5], [0.95, 1.25, 0.8], [1.05, 1.3, 0.8], [1.1, 1.3, 0.8], [1.15, 1.3, 0.8]] : [[0.15, 0.2, 0.2], [0.25, 0.35, 0.25], [0.32, 0.4, 0.3], [0.38, 0.45, 0.3], [0.45, 0.5, 0.35]], ax = a.ac;
       a.fing.forEach((J, q) => J.forEach((b, j) => { const c = curl[q][j]; if (q === 0) { bones[b].quaternion.setFromAxisAngle(ax, c * a.gripSign * 0.9); if (hold && j === 0) { q1.setFromAxisAngle(v3.copy(a.k).normalize(), 0.45 * (new V().crossVectors(v3, ax).dot(a.palm) < 0 ? 1 : -1)); bones[b].quaternion.premultiply(q1); } } else bones[b].quaternion.setFromAxisAngle(ax, c * a.gripSign); }));
     }
@@ -151,6 +155,7 @@ export function createCharacter(look) {
     still(o, racket = false) { if (!R) return; R.mot.yaw = 0; R.rk.visible = racket; R.trail.visible = false; const q = { ...R.mot.out, pelvisYaw: 0, chestYaw: 0, tilt: 0, bend: 0, headYaw: 0, headPitch: 0, two: 0, racketA: [0, 1, 0], racketN: [0, 0, 1], pole: [[-0.6, -1, -0.3], [0.6, -1, -0.3]], kpole: [[-0.1, 0.4, 1], [0.1, 0.4, 1]], footYaw: [-0.15, 0.15], footPitch: [0, 0], ...o }; for (let i = 0; i < 12; i++) pose(q, { hand: 'R' }, 1 / 30, {}); },
     setLook(n) { L = { ...DEFAULT_LOOKS[0], band: null, visor: null, ...(n || {}) }; api.ready = build(); },
     anchor(kind, out = new V()) { if (!R) return out.copy(object3d.position).add(v1.set(0, 1.1, 0)); const o = R.mot.out; if (kind === 'toss') out.set(o.hand[1][0], o.hand[1][1] + 0.05, o.hand[1][2] + 0.03); else out.set(...[0, 1, 2].map((c) => o.hand[0][c] + o.racketA[c] * R.dim.sweet)); return out.applyAxisAngle(Y, R.mot.yaw).add(v1.set(object3d.position.x, 0, object3d.position.z)); },
+    arms() { return R ? [['R', R.A.r.last], ['L', R.A.l.last]].filter((x) => x[1]) : []; },
     dispose() { alive = false; clear(); object3d.removeFromParent(); },
   };
   api.ready = build().catch((e) => { console.error('athlete failed', e); }); return api;
