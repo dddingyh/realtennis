@@ -27,4 +27,4 @@ Rules: a ball on the right needs a stroke from the right, a ball on the left one
 
 Phone: the heading has no absolute reference. It starts where the phone points, settles slowly while the phone is held still, and 重置方向 on the phone sets it again. The shot goes where the swing goes.
 
-Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.
+Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.

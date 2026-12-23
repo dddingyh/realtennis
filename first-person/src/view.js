@@ -26,6 +26,8 @@ export class FirstPersonView {
   }
   snap() { this.fresh = true; }
   shake(a) { this.shake_ = Math.max(this.shake_, a); }
+  /** A new match: nothing of the last one stays. */
+  reset() { this.stroke = new StrokeTracker(); this.st = null; this.hit = null; this.keep = this.keepP = undefined; this.vy = this.vp = 0; this.fresh = true; }
   /** The strings met the ball. ground: a ground stroke or volley (not a serve or smash). */
   onHit(pos, power, ground) { this.hit = { t: 0, pos: new V(pos.x, pos.y, pos.z) }; this.power = power; this.stringT = 0; if (ground) this.stroke.hit(); }
   /** hand that holds the ball before the toss (world) */
@@ -38,7 +40,7 @@ export class FirstPersonView {
     // ---- the player's own racket and where it is on a real stroke
     let axis = null, n = null; if (live) { const a = qrot(live.q, [0, 1, 0]), z = qrot(live.q, [0, 0, 1]); axis = [-a[0], a[1], -a[2]]; n = [-z[0], z[1], -z[2]]; if (n[2] < 0) n = n.map((x) => -x); }
     const smash = (plan && plan.kind === 'smash') || an.shot === 'smash', own = !serving && an.name !== 'serve' && !smash, pl = plan && !plan.resolved && !serving ? plan : null, tc = pl ? ((pl.swing ? pl.tHit ?? pl.tContact : pl.tContact + (this.bias || 0)) - time) / ts : 9;
-    const S = this.st = this.stroke.update(dt, { az: live ? live.az : null, el: live ? live.el : 0, w: live ? live.w : null, R, plan: own && pl ? { side: pl.side, tc, swing: !!pl.swing } : null }); if (S.fire && this.onFire) this.shot = this.onFire(S.fire) || this.shot;
+    const S = this.st = this.stroke.update(dt, { az: live?.az ?? null, el: live?.el ?? 0, w: live?.w ?? null, R, plan: own && pl ? { side: pl.side, tc, swing: !!pl.swing } : null }); if (S.fire && this.onFire) this.shot = this.onFire(S.fire) || this.shot;
     const lw = S.swinging || !own ? 0 : pl ? FP.ownBall : FP.own; this.liveW += (lw - this.liveW) * (1 - Math.exp(-9 * dt)); const free = S.swinging || serving || !own || S.back > 0.62 || (S.side === 'bh' && S.back > 0.3) ? 0 : 1; this.throat += (free - this.throat) * (1 - Math.exp(-10 * dt));
     // ---- where the strings have to be: the planned contact, then the ball itself
     const C = this.C, tHit = pl && pl.swing ? tc : 9; let has = false; if (this.hit) { C.copy(this.hit.pos); has = true; } else if (serving === 'flight' && ball) { C.set(ball.pos.x, Math.min(ball.pos.y, 2.9), ball.pos.z); has = true; } else if (pl) { C.set(pl.P.x, pl.P.y, pl.P.z); if (tHit < 0.03 && ball) C.set(ball.pos.x, ball.pos.y, ball.pos.z); has = true; }
@@ -55,7 +57,7 @@ export class FirstPersonView {
       const g = this.sleeves[n], x = n === 'R' ? 1 : -1, E = this.arms.joint(`lowerarm01.${n}`, this.a), U = this.arms.joint(`upperarm01.${n}`, this.b), S = this.d.set(this.eye.x + x * (0.20 + 0.03 * this.over), this.eye.y - 0.40 + 0.06 * this.over, this.eye.z + 0.10); U.lerp(E, 0.62); S.sub(U); const l = S.length(); g.position.copy(U); g.quaternion.setFromUnitVectors(UP, S.multiplyScalar(1 / l)); g.body.scale.y = l; }
     // ---- strings vibrate after the hit
     this.stringT += dt; const st = this.stringT; this.kit.bed.position.z = st < 0.3 ? 0.0032 * Math.exp(-st / 0.06) * Math.sin(st * 420) : 0;
-    this.kit.group.updateWorldMatrix(true, false); this.sweet.set(0, RACKET.sweet, 0).applyMatrix4(this.kit.group.matrixWorld); this.debug = { az: live ? live.az : 0, back: S.back, ph: own ? S.ph : an.phase || 0, name: own ? `${S.side} ${S.state}` : an.name };
+    this.kit.group.updateWorldMatrix(true, false); this.sweet.set(0, RACKET.sweet, 0).applyMatrix4(this.kit.group.matrixWorld); this.debug = { az: live?.az ?? 0, back: S.back, ph: own ? S.ph : an.phase || 0, name: own ? `${S.side} ${S.state}` : an.name };
   }
 
   _camera(dt, me, opp, ball, serving, plan, time, ts) {
@@ -70,6 +72,7 @@ export class FirstPersonView {
     const S = this.st, turn = S && this.over < 0.3 ? (S.side === 'fh' ? 1 : -1) * R * FP.turn * (S.swinging ? sm(0.62, 0.30, S.ph) : S.back) : 0, yaw = FP.gazeMax * D * Math.tanh(dir * FP.gaze / (FP.gazeMax * D)) + turn * D * (pl || (S && S.swinging) ? 1 : 0.6), look = Math.atan2(T.y - e.y, h) * 0.42 - FP.rest * D * (1 - this.over); let pitch = high > 0.18 ? high : look; if (pl) { const d = Math.atan2(pl.P.y - e.y, Math.max(0.8, Math.hypot(pl.P.x - e.x, e.z - pl.P.z))) * 0.72, w = sm(0.9, 0.2, (pl.tContact - time) / ts); pitch += (Math.min(look, d) - pitch) * w; this.keepP = pitch; } else if (this.hit && this.keepP !== undefined && !this.over) pitch += (this.keepP - pitch) * (1 - sm(0.06, 0.40, this.hit.t)); pitch = clamp(pitch, -FP.gazeDown * D, FP.gazeUp * D);
     // critically damped: the head has weight, it never jerks
     const spring = (x, v, to, tau) => { const w = 2 / tau, a = (to - x) * w * w - 2 * w * v; const nv = v + a * dt; return [x + nv * dt, nv]; }; [this.yaw, this.vy = 0] = spring(this.yaw, this.vy || 0, yaw, FP.headTime * 2); [this.pitch, this.vp = 0] = spring(this.pitch, this.vp || 0, pitch, FP.headTime * (high > 0.18 ? 1.0 : 1.8));
+    if (!Number.isFinite(this.yaw + this.pitch + e.x + e.y + e.z)) { console.error('first person: invalid view, reset'); this.reset(); this.yaw = 0; this.pitch = -FP.rest * D; e.set(me.pos.x, FP.eye, me.pos.z); }      // one bad number must never leave an empty picture
     this.shake_ = Math.max(0, this.shake_ - dt * 4); const c = this.cam; c.position.copy(e); c.rotation.set(this.pitch, -this.yaw, 0, 'YXZ'); const f = this.aspect < 1.5 ? FP.fov + 8 : FP.fov; if (Math.abs(c.fov - f) > 0.005 || c.near !== 0.05) { c.fov = f; c.near = 0.05; c.updateProjectionMatrix(); }
   }
 }

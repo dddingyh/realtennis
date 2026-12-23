@@ -23,4 +23,5 @@ for (const side of ['fh', 'bh']) for (const loop of [true, false]) for (const sp
   ok(fired === n && !wrong && !early && !jump && Math.abs(m) < 40, `${side} ${loop ? 'with racket drop' : 'simple'} x${speed} ${name}: ${fired}/${n} seen, ${wrong} wrong side, ${early} take-backs taken for strokes, ${jump} jumps, ${m?.toFixed(0)} ms after the real contact`);
 }
 { const T = new StrokeTracker(); let f = 0; for (let i = 0; i < 600; i++) { const a = 35 * Math.sin(i / 60 * 2.2), r = T.update(1 / 60, { az: a, el: 10, w: 80, plan: { side: 'fh', tc: 2 - (i % 150) / 60, swing: false } }); if (r.fire) f++; } ok(!f, 'swaying with the racket while waiting is not a stroke'); }
+{ const T = new StrokeTracker(); for (let i = 0; i < 30; i++) T.update(1 / 60, { az: i % 3 ? undefined : NaN, el: undefined, w: undefined }); const r = T.update(1 / 60, { az: 20, el: 5, w: 30 }); ok(Number.isFinite(r.ph + r.back + T.top), 'missing or invalid headings do no harm'); }
 console.log(bad ? `${bad} FAILED` : 'ALL PASSED'); process.exit(bad ? 1 : 0);

@@ -17,7 +17,7 @@ export class StrokeTracker {
   hit() { if (this.state !== 'forward') { this.state = 'forward'; this.fired = true; this.ac = this.a; } this.ph = HIT; this.state = 'through'; this.tt = -1e-9; this.a0 = null; }
   /** az heading (deg) or null, el elevation (deg), w angular speed of the racket (deg/s) or null, R = +1 right-hander, plan { side, tc (s to the contact), swing } or null */
   update(dt, { az, el = 0, w = null, R = 1, plan = null }) {
-    const o = this.o; this.t += dt; const live = az !== null; if (live) { if (this.az === undefined || this.az === null) this.az = az; const d = clamp(az - this.az, -180, 180); this.az = az; const vr = dt > 0 ? d / dt : 0; this.vr = (this.vr || 0) + (vr - (this.vr || 0)) * (1 - Math.exp(-dt / 0.022)); this.hist.push([this.t, az, el, w ?? Math.abs(vr)]); while (this.hist.length > 90) this.hist.shift(); }
+    const o = this.o; if (!Number.isFinite(az)) az = null; if (!Number.isFinite(el)) el = 0; if (!Number.isFinite(w)) w = null; this.t += dt; const live = az !== null; if (live) { if (this.az === undefined || this.az === null) this.az = az; const d = clamp(az - this.az, -180, 180); this.az = az; const vr = dt > 0 ? d / dt : 0; this.vr = (this.vr || 0) + (vr - (this.vr || 0)) * (1 - Math.exp(-dt / 0.022)); this.hist.push([this.t, az, el, w ?? Math.abs(vr)]); while (this.hist.length > 90) this.hist.shift(); }
     else { this.vr = 0; this.az = null; }
     const sg = (side) => (side === 'fh' ? 1 : -1) * R; let fire = null;
     if (this.state === 'ready') {

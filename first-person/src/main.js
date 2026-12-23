@@ -70,7 +70,7 @@ const accept = (m) => { const p = sim && sim.P[0].plan; return !sim || sim.phase
 const recText = () => rec.json({ date: new Date().toISOString().slice(0, 16), control: S.control, hand: S.hand, level: S.level, ua: navigator.userAgent.replace(/^.*?\((.*?)\).*$/, '$1').slice(0, 60) });
 // ------------------------------------------------------------------ match
 const leave = () => { if (input) { input(); input = null; } if (remote) { remote.destroy(); remote = null; } };
-async function start() {
+async function start() { view.reset();
   if (start.busy) return; start.busy = true; try { await setScene(); if (S.control === 'phone') await ensureHost(); } finally { start.busy = false; }
   leave(); const phone = S.control === 'phone', fmt = (FORMATS.find((f) => f.id === S.format) || FORMATS[1]).format, opp = LOOKS[S.opponent % LOOKS.length];
   sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: { ...realPace(S.speed), IDEAL_LAT: { fh: 0.90, bh: 0.78 } }, seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
