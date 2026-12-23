@@ -5,7 +5,6 @@ import { Stadium, THEMES } from './real/stadium.js';
 import { skyLight, SUN_DIR as SUN } from './real/sky.js';
 import { Ball3D } from './toon/ball3d.js';
 import { Particles } from './ball.js';
-import { ContactGuide } from './real/guide.js';
 import { CameraRig } from './camera.js';
 import { createPlaceholderCharacter, PLACEHOLDER_LOOKS } from './placeholder_char.js';
 
@@ -40,7 +39,6 @@ export class Stage {
     // player contact shadows
     const blobTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(10,15,30,0.36)'); gr.addColorStop(0.7, 'rgba(10,15,30,0.16)'); gr.addColorStop(1, 'rgba(10,15,30,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }, { aniso: false });
     this.blobs = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.position.y = 0.014; m.renderOrder = 2; this.scene.add(m); return m; });
-    this.guide = new ContactGuide(); this.scene.add(this.guide.group); this.fp = false; this.live = null;      // first person: live() of the input layer
     this.surface = null;
     this.size = { w: 1, h: 1 };
     this.humanIdx = 0;
@@ -141,7 +139,7 @@ export class Stage {
         const ch = this.chars[i], p = st.players[i];
         if (!ch || !p) continue;
         ch.object3d.position.set(p.pos.x, 0, p.pos.z);
-        ch.update(p, dt, { ballPos: st.ball.pos, live: this.fp && state && i === humanIdx && this.live ? this.live() : null });
+        ch.update(p, dt, { ballPos: st.ball.pos });
         this.blobs[i].position.x = p.pos.x; this.blobs[i].position.z = p.pos.z;
         const j = Math.max(0, p.y || 0); this.blobs[i].scale.setScalar(1 - Math.min(0.5, j * 0.3));
       }
@@ -150,8 +148,7 @@ export class Stage {
     }
     this.fx.update(dt);
     this.rig.mode = state ? 'play' : 'menu';
-    const own = this.chars[humanIdx], fp = this.fp && state && own && own.eye && !(state.match && state.match.phase === 'match-over'); if (own && own.setFirstPerson && this._fpOn !== (fp ? own : null)) { if (this._fpOn && this._fpOn.setFirstPerson) this._fpOn.setFirstPerson(false); own.setFirstPerson(fp); this._fpOn = fp ? own : null; }
-    this.guide.update(dt, fp ? state : null, humanIdx, this.camera); if (fp) this.rig.first(dt, state, humanIdx, own); else this.rig.update(dt, state, humanIdx);
+    this.rig.update(dt, state, humanIdx);
     this.fx.uniforms.uScale.value = this.renderer.domElement.height / (2 * Math.tan(this.camera.fov * Math.PI / 360));
   }
 

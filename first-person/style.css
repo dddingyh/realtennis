@@ -1,0 +1,12 @@
+/* First-person page: a small start panel at the side, so that the racket is already visible in the menu */
+#menu { justify-content: flex-start; align-items: center; padding: 0 4vw; background: linear-gradient(90deg, rgba(5,12,24,.78), rgba(5,12,24,.10) 62%, transparent); }
+.fpm { width: min(440px, 92vw); max-height: 96vh; overflow: auto; background: rgba(9,19,34,.84); backdrop-filter: blur(16px); border-radius: 14px; padding: 16px 22px; color: var(--ink); box-shadow: 0 24px 70px rgba(0,6,16,.5); }
+.fpm h1 { margin: 0; font-size: 32px; letter-spacing: 3px; font-weight: 700; } .fpm h1 small { display: block; font-size: 13px; letter-spacing: 1px; color: var(--ink2); font-weight: 400; margin-top: 6px; line-height: 1.5; }
+.fpm h3 { margin: 9px 0 4px; font-size: 13px; color: #c4d2e0; font-weight: 600; } .fpm .rowx { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; } .fpm .segb { padding: 8px 4px; font-size: 14px; white-space: nowrap; }
+.fpm .start-btn { width: 100%; margin-top: 13px; padding: 9px; font-size: 22px; } .fpm .how { margin-top: 12px; font-size: 13px; line-height: 1.75; color: var(--ink2); } .fpm .how b { color: #e7eef6; font-weight: 600; } .fpm .links { margin-top: 12px; font-size: 13px; } .fpm .links a { color: #8fc4ff; text-decoration: none; margin-right: 16px; }
+.fpm .phone-panel { margin-top: 10px; } .fpm .phone-panel.hidden { display: none; }
+#stance { display: none; } #tmeter { display: none; }
+#sideCue { position: absolute; bottom: 36%; opacity: 0; font-size: 28px; font-weight: 800; letter-spacing: 4px; padding: 7px 18px; border-radius: 9px; background: rgba(9,19,34,.55); transition: opacity .12s; pointer-events: none; white-space: nowrap; z-index: 4; } #sideCue.on { opacity: 1; }
+#sideCue.right { right: 4%; border-right: 5px solid currentColor; } #sideCue.left { left: 4%; border-left: 5px solid currentColor; } #sideCue.up { left: 50%; bottom: auto; top: 20%; transform: translateX(-50%); border-top: 5px solid currentColor; }
+#sideCue.fh { color: #d9f24a; } #sideCue.bh { color: #59c8ff; } #sideCue.smash { color: #ff9b52; }
+.pstat.wait, .pstat.warn { background: rgba(79,155,232,.25); color: #dcecff; }

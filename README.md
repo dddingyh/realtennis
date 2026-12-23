@@ -50,6 +50,10 @@ node tests/e2e.mjs
 
 `e2e.mjs` 需要本机已安装 Playwright 和 Chromium。
 
+## 第一人称版（`first-person/`）
+
+单独的网页：<https://dddingyh.github.io/realtennis/first-person/>。眼前只有自己的球拍，手机转到哪球拍就跟到哪；来球在左边要转身打反手，在右边打正手。说明见 [docs/FIRST_PERSON.md](docs/FIRST_PERSON.md)。
+
 ## 3D 版（`cartoon/`）
 
 仓库里还有一个 3D 写实版本，入口是 `cartoon/index.html`，像素版菜单里也有链接。它专为“手机当球拍”设计：

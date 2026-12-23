@@ -6,7 +6,6 @@ import { Stage } from './view/scene.js';
 import { PLACEHOLDER_LOOKS, createPlaceholderCharacter } from './view/placeholder_char.js';
 import { createMenu, loadSettings, saveSettings, FORMATS, STYLES } from './ui/menu.js';
 import { createHud, renderEnd, pointLabel, SHOT_NAMES } from './ui/hud.js';
-import { attachFirstPerson, PhoneRacket, FP_HELP } from './input/fp.js';
 import { THEMES } from './view/real/stadium.js';
 import { StubSim } from './ui/dev_stub_sim.js';
 
@@ -36,7 +35,7 @@ async function loadMods() {
 
 // ------------------------------------------------------------------ state
 const S = loadSettings();
-for (const [k, t] of [['surface', 's'], ['light', 's'], ['view', 's'], ['style', 's'], ['control', 's'], ['aimMode', 's'], ['swingStyle', 's'], ['hand', 's'], ['format', 's'], ['level', 'n'], ['speed', 'n'], ['offset', 'n']]) {
+for (const [k, t] of [['surface', 's'], ['light', 's'], ['style', 's'], ['control', 's'], ['aimMode', 's'], ['swingStyle', 's'], ['hand', 's'], ['format', 's'], ['level', 'n'], ['speed', 'n'], ['offset', 'n']]) {
   const v = Q.get(k); if (v != null && v !== '') S[k] = t === 'n' ? Number(v) : v;
 }
 if (S.level > 1) S.level = Math.min(1, S.level / 10);
@@ -97,7 +96,7 @@ async function startMatch(settings) {
   names = ['你', st ? '对手' : '对手'];
   const cfg = {
     surface: settings.surface, timeScale: settings.speed, seed: (Math.random() * 1e9) | 0, format: { ...fmt },
-    players: [{ human: true, hand: (settings.control === 'phone' && phoneState && phoneState.hand) || settings.hand, name: names[0], look: lk[0], remote: settings.control === 'phone', sided: settings.view === 'fp' }, { human: false, hand: 'R', name: names[1], look: lk[1], ai: { level: settings.level, style: settings.style } }],
+    players: [{ human: true, hand: (settings.control === 'phone' && phoneState && phoneState.hand) || settings.hand, name: names[0], look: lk[0], remote: settings.control === 'phone' }, { human: false, hand: 'R', name: names[1], look: lk[1], ai: { level: settings.level, style: settings.style } }],
   };
   if (detachKb) { try { detachKb(); } catch (e) { /* ignore */ } detachKb = null; kbHandle = null; }
   if (remote) { try { remote.destroy(); } catch (e) { /* ignore */ } remote = null; }
@@ -107,16 +106,13 @@ async function startMatch(settings) {
   stage.ball.resetTrail(); stage.rig.snap();
   sfx.setSurface(settings.surface); sfx.speechOn = !!settings.speech; sfx.setMuted(!settings.sound);
   hud.setNames(names); hud.clearFx(); hud.setSoundIcon(settings.sound); hud.setPhone(settings.control === 'phone' ? phoneState : null);
-  const fp = settings.view === 'fp'; stage.fp = fp; stage.live = null; dom.hud.classList.toggle('fp', fp); hud.fp = fp;
-  if (fp && settings.control !== 'phone') { detachKb = attachFirstPerson(sim, humanIdx); kbHandle = detachKb; stage.live = detachKb.live; }
-  else if (mods.attachKeyboard) { try { detachKb = mods.attachKeyboard(sim, humanIdx); kbHandle = detachKb; } catch (e) { console.warn('keyboard attach failed', e); } }
+  if (mods.attachKeyboard) { try { detachKb = mods.attachKeyboard(sim, humanIdx); kbHandle = detachKb; } catch (e) { console.warn('keyboard attach failed', e); } }
   if (settings.control === 'phone') {
     applyRhythm(sim, humanIdx);
     await ensureHost();
     if (mods.RemoteAdapter && host) { try { remote = new mods.RemoteAdapter(sim, humanIdx, host, { timingOffsetMs: settings.offset, aimMode: settings.aimMode === 'timing' ? 'timing' : 'swing', style: settings.swingStyle === 'pro' ? 'pro' : 'casual' }); } catch (e) { console.warn('RemoteAdapter failed', e); } }
   }
-  if (fp && remote) { const pr = new PhoneRacket(); remote.onPose = (m) => pr.add(m, performance.now()); remote.onRecenter = () => pr.recenter(); stage.live = () => pr.live(performance.now()); if (host) host.send({ t: 'mode', pose: true, game: true }); } else if (host) host.send({ t: 'mode', pose: false });
-  hud.setKeyHelp(fp && !remote ? FP_HELP : mods.KEYBOARD_HELP); hud.showKeyHelp(settings.control === 'keyboard');
+  hud.showKeyHelp(settings.control === 'keyboard');
   clearTimeout(startMatch.kt); startMatch.kt = setTimeout(() => hud.showKeyHelp(false), 12000);
   lastPaused = false; endTimer = 0; lastServeKmh = 0; slow.t = 0;
   dom.menu.classList.add('hidden'); dom.end.classList.add('hidden'); dom.pause.classList.add('hidden'); dom.hud.classList.remove('hidden');
@@ -145,7 +141,6 @@ function refreshBoards() {
 
 // ------------------------------------------------------------------ event fan-out
 function popAtPlayer(i, text, kind, sub, dy = 2.55) {
-  if (stage.fp && i === humanIdx) return hud.pop(text, kind, stage.size.w / 2, stage.size.h * 0.24, sub);
   const p = sim.state.players[i];
   stage.worldToScreen(p.pos.x, dy, p.pos.z, tmp);
   const x = Math.max(110, Math.min(stage.size.w - 110, tmp.x)), y = Math.max(120, Math.min(stage.size.h - 160, tmp.y));
@@ -175,8 +170,7 @@ function dispatch(events, state) {
           const ms = Math.round(e.timingMs || 0), sgn = ms > 0 ? '+' : ms < 0 ? '−' : '';
           const sub = `${sgn}${Math.abs(ms)}ms`;
           const form = e.meta && Number.isFinite(e.meta.form) ? Math.round(100 * e.meta.form) : null;
-          if (e.mishit === 'side') popAtPlayer(e.by, e.side === 'fh' ? '应该用正手' : '应该用反手', 'late', '勉强挡回');
-          else if (e.shot === 'smash') popAtPlayer(e.by, '高压！', 'perfect', `${Math.round(e.speedKmh || 0)} km/h`);
+          if (e.shot === 'smash') popAtPlayer(e.by, '高压！', 'perfect', `${Math.round(e.speedKmh || 0)} km/h`);
           else if (remote && remote.aimMode === 'swing' && !e.serve) popAtPlayer(e.by, e.save ? '救回来了' : remote.style === 'pro' && form !== null ? `动作 ${form}` : e.quality > 0.8 ? '漂亮！' : SHOT_NAMES[e.req || e.shot] || '好', e.save ? 'late' : e.quality > 0.8 || form >= 80 ? 'perfect' : 'good', remote.style === 'pro' && e.meta && e.meta.tip ? e.meta.tip : `${Math.round(e.speedKmh || 0)} km/h`);
           else if (e.timing === 'perfect') popAtPlayer(e.by, '准！', 'perfect', sub);
           else if (e.timing === 'early') popAtPlayer(e.by, '早', 'early', sub);
@@ -223,14 +217,6 @@ function dispatch(events, state) {
   }
 }
 
-// first person: which side of the body the ball is coming to
-let cueKey = '';
-function sideCue(state) {
-  const el = $('#sideCue'); if (!el) return; const p = state.players[humanIdx], pl = stage.fp && !sim.paused ? p.plan : null, t = pl ? pl.tContact - state.time : 9;
-  const on = pl && t < 1.3 && t > -0.1 && p.anim.name !== 'swing', right = on && (pl.side === 'fh') === (p.hand === 'R'), key = on ? (pl.kind === 'smash' ? 'up' : `${pl.side}${right ? 'R' : 'L'}`) : '';
-  if (key === cueKey) return; cueKey = key; el.className = on ? `on ${pl.kind === 'smash' ? 'up smash' : `${right ? 'right' : 'left'} ${pl.side}`}` : ''; if (on) el.textContent = pl.kind === 'smash' ? '高压' : pl.side === 'fh' ? '正手' : '反手';
-}
-
 // ------------------------------------------------------------------ pause / end UI
 function syncPause() {
   const p = !!(sim && sim.paused);
@@ -271,7 +257,7 @@ function frame(now) {
     if (remote) { try { remote.notify(events || [], state); } catch (e) { /* phone link problems must not stop the game */ } }
     stage.update(sim.paused ? 0 : dt, state, humanIdx);
     if (mode === 'playing') {
-      hud.update(state, humanIdx); sideCue(state);
+      hud.update(state, humanIdx);
       if (kbHandle && kbHandle.holding) hud.setPower(kbHandle.power ? kbHandle.power() : 0, kbHandle.holding());
       if (state.match.phase === 'match-over') { endTimer += dt; if (endTimer > 3.4) showEnd(); }
     }
