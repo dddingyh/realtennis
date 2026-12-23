@@ -275,6 +275,7 @@ function onResize() { stage.resize(window.innerWidth, window.innerHeight); }
 
 // ------------------------------------------------------------------ init
 async function init() {
+  import('./view/real/athlete.js').then((m) => { for (const i of [S.look0, S.look1]) { const l = m.DEFAULT_LOOKS[i]; if (l) m.loadBody(l.body); } }).catch(() => {});      // start the big downloads first
   onResize(); window.addEventListener('resize', onResize);
   await loadMods();
   looks = (mods.DEFAULT_LOOKS && mods.DEFAULT_LOOKS.length ? mods.DEFAULT_LOOKS : PLACEHOLDER_LOOKS);
@@ -318,7 +319,7 @@ async function init() {
   const ph = $('#pHelp'); if (ph && mods.KEYBOARD_HELP) ph.innerHTML = mods.KEYBOARD_HELP.map((h) => (typeof h === 'string' ? h : `<div><kbd>${h.keys || ''}</kbd> ${h.text || ''}</div>`)).join('');
 
   stage.idleState = idleState();
-  refreshPreview(true); await stage.loaded();
+  refreshPreview(true); await stage.loaded(); await stage.warm();
   dom.loading.classList.add('hidden');
   mode = 'menu';
   requestAnimationFrame(frame);

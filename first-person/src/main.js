@@ -6,7 +6,7 @@ import { ArcadeSim } from '../../cartoon/src/engine/sim.js';
 import { applyRhythm, keepRhythm } from '../../cartoon/src/input/rhythm.js';
 import { RemoteAdapter } from '../../cartoon/src/input/remote.js';
 import { Stage } from '../../cartoon/src/view/scene.js';
-import { createCharacter, DEFAULT_LOOKS as LOOKS } from '../../cartoon/src/view/real/athlete.js';
+import { createCharacter, loadBody, DEFAULT_LOOKS as LOOKS } from '../../cartoon/src/view/real/athlete.js';
 import { FORMATS } from '../../cartoon/src/ui/menu.js';
 import { createHud, renderEnd, pointLabel, SHOT_NAMES } from '../../cartoon/src/ui/hud.js';
 import { realPace } from '../../cartoon/src/engine/tuning.js';
@@ -21,6 +21,7 @@ try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (
 for (const k of ['control', 'surface', 'light', 'hand', 'format', 'swingStyle']) if (Q.get(k)) S[k] = Q.get(k); for (const k of ['level', 'speed', 'opponent']) if (Q.get(k)) S[k] = Number(Q.get(k)); if (Q.get('fmt')) S.format = Q.get('fmt');
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
+loadBody('m1'); loadBody((LOOKS[S.opponent % LOOKS.length] || LOOKS[1]).body);      // start the big downloads before anything else
 // ------------------------------------------------------------------ stage
 let stage; try { stage = new Stage($('#gl')); } catch (e) { console.error(e); $('#loading').classList.add('hidden'); $('#nogl').classList.remove('hidden'); throw e; }
 const view = new FirstPersonView(stage.camera, stage.scene), guide = new ContactGuide(), sfx = new Sfx(), nobody = () => ({ object3d: new THREE.Group(), update() {}, dispose() {}, ready: Promise.resolve(), anchor: (kind, out) => view.toss(out) }); stage.scene.add(guide.group);
@@ -50,9 +51,10 @@ function menu() {
   const opts = { control: [['phone', '📱 手机当球拍'], ['mouse', '🖱 鼠标 / 键盘']], surface: [['hard', '硬地'], ['clay', '红土'], ['grass', '草地']], light: [['night', '夜场'], ['day', '日场']], level: [[0.15, '休闲'], [0.35, '简单'], [0.5, '普通'], [0.7, '困难'], [0.9, '大师']], format: FORMATS.map((f) => [f.id, f.name.replace('三盘两胜短盘', '三盘短盘')]), hand: [['R', '右手'], ['L', '左手']] };
   const how = () => { $('#phoneBox').classList.toggle('hidden', S.control !== 'phone'); $('#how').innerHTML = S.control === 'phone' ? '像握拍一样握住手机，屏幕朝向击球面。<b>侧身引拍，再转体挥出去</b>，往哪挥就打哪。球拍方向偏了，点手机上的“重置方向”。' : '<b>鼠标</b>带着球拍左右走，快速甩过去就是挥拍。也可以只用键盘：<b>→</b> 右侧击球，<b>←</b> 左侧击球，<b>Shift</b> 切削，<b>↓</b> 挑高，<b>↑</b> 上网，<b>空格</b> 发球。'; };
   el.querySelectorAll('[data-seg]').forEach((box) => { const k = box.dataset.seg; box.className = 'seg'; for (const [v, n] of opts[k]) { const b = document.createElement('button'); b.type = 'button'; b.className = `segb${S[k] === v ? ' on' : ''}`; b.textContent = n; b.onclick = () => { S[k] = v; save(); box.querySelectorAll('.segb').forEach((x) => x.classList.toggle('on', x === b)); if (k === 'control') { how(); if (v === 'phone') ensureHost().then(showPhone); } if (k === 'light' || k === 'surface') setScene(); }; box.appendChild(b); } });
-  $('#mStart').onclick = start; how(); showPhone(); if (ensureHost.url) drawQR($('#qr'), ensureHost.url, 4, { quiet: 2 }).catch(() => {});
+  $('#mStart').onclick = start; ready(isReady); how(); showPhone(); if (ensureHost.url) drawQR($('#qr'), ensureHost.url, 4, { quiet: 2 }).catch(() => {});
 }
 
+let isReady = false; const ready = (v) => { isReady = v; const b = $('#mStart'); if (b) { b.disabled = !v; b.textContent = v ? '开始比赛 ▶' : '正在准备球场…'; } };
 // ------------------------------------------------------------------ match
 const leave = () => { if (input) { input(); input = null; } if (remote) { remote.destroy(); remote = null; } };
 async function start() {
@@ -111,6 +113,6 @@ const resize = () => stage.resize(innerWidth, innerHeight);
   resize(); addEventListener('resize', resize); hud = createHud($('#hud')); hud.onPause = () => pause(!sim.paused); hud.onSound = () => { S.sound = !S.sound; sfx.setMuted(!S.sound); hud.setSoundIcon(S.sound); save(); };
   $('#pResume').onclick = () => pause(false); $('#pRestart').onclick = start; $('#pMenu').onclick = toMenu; $('#pHelp').innerHTML = FP_HELP.map((h) => `<div><kbd>${h.keys}</kbd> ${h.text}</div>`).join(''); addEventListener('pointerdown', () => sfx.unlock(), { passive: true }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   stage.idleState = { time: 0, ball: { pos: { x: 0, y: 1, z: 0 }, vel: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, visible: false }, players: [12.7, -12.4].map((z) => ({ pos: { x: 0, z }, vel: { x: 0, z: 0 }, y: 0, hand: 'R', zone: 'base', stamina: 1, set: 1, anim: { name: 'ready', shot: null, side: null, phase: 0, gait: 0, strideLen: 0.5, dir: { x: 0, z: 0 }, face: { x: 0, z: z > 0 ? -1 : 1 }, speed: 0, accel: 0, contact: null, reachT: 0 }, racketTip: null })) };
-  await setScene(); if (S.control === 'phone') ensureHost(); mode = 'menu'; menu(); $('#menu').classList.remove('hidden'); $('#loading').classList.add('hidden'); requestAnimationFrame(frame);
+  mode = 'menu'; menu(); ready(false); $('#menu').classList.remove('hidden'); $('#loading').classList.add('hidden'); if (S.control === 'phone') ensureHost(); await new Promise((r) => setTimeout(r, 30)); await setScene(); await stage.warm(); ready(true); requestAnimationFrame(frame);      // menu and QR code first, the court arrives behind them
   window.__fp = { get phoneUrl() { return host && host.controllerUrl; }, get sim() { return sim; }, get mode() { return mode; }, get input() { return input; }, get racket() { return racket; }, get remote() { return remote; }, stage, view, tick, dispatch, live, S, start }; if (Q.get('autostart') === '1') start();
 })().catch((e) => { console.error(e); $('#loading').innerHTML = `<b>启动失败</b><small>${(e && e.message) || e}</small>`; });

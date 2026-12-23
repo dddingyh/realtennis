@@ -56,9 +56,13 @@ def export(name,mods,sex,hair,skirt,seed,out,sleeve=.6,band=True):
         if uv is None: 
             a=np.arctan2(P[:,0],P[:,2]-(P[:,2].mean())); uv=np.stack([a/6.2832+.5,P[:,1]*.55],1)
         extra=m.A.get('tone',m.A.get('h',np.ones(len(P)))); extra=(np.clip(extra if 'h' not in m.A else m.A['h']/1.2,0,1.27)*200).astype(np.uint8)
-        d=dict(name=k,n=len(P),t=len(m.T),lo=lo.tolist(),hi=hi.tolist(),pos=add(np.round((P-lo)/np.maximum(hi-lo,1e-9)*65535).astype('<u2')),nor=add(np.concatenate([np.round(n*127),np.zeros((len(n),1))],1).astype(np.int8)),uv=add(uv.astype('<f4')),si=add(top.astype(np.uint8)),sw=add(tq.clip(0,255).astype(np.uint8)),col=add(np.stack([(occl*255).astype(np.uint8),extra],1)),idx=add(m.T.astype('<u4' if len(P)>65535 else '<u2').ravel())); parts.append(d)
+        # planar, delta-coded 16-bit streams: they gzip to about a third
+        pq=np.round((P-lo)/np.maximum(hi-lo,1e-9)*65535).astype(np.int64); ul,uh=uv.min(0),uv.max(0); uq=np.round((uv-ul)/np.maximum(uh-ul,1e-9)*65535).astype(np.int64); nq=np.round(n*127).astype(np.int64); idx=m.T
+        order=np.full(len(P),-1); seen=0; seq=idx.ravel(); u,first=np.unique(seq,return_index=True); order[u[np.argsort(first)]]=np.arange(len(u)); inv=np.argsort(order); idx=order[idx]
+        dl=lambda c,t:np.diff(c,prepend=0).astype(t); cols=lambda q,t:np.concatenate([dl(q[inv,j],t) for j in range(q.shape[1])])
+        d=dict(name=k,n=len(P),t=len(m.T),lo=lo.tolist(),hi=hi.tolist(),ul=ul.tolist(),uh=uh.tolist(),pos=add(cols(pq,'<i4').astype('<i2') if False else (cols(pq,'<i4')&0xffff).astype('<u2')),nor=add((cols(nq,'<i4')&0xff).astype(np.uint8)),uv=add((cols(uq,'<i4')&0xffff).astype('<u2')),si=add((cols(top.astype(np.int64),'<i4')&0xff).astype(np.uint8)),sw=add((cols(tq.clip(0,255).astype(np.int64),'<i4')&0xff).astype(np.uint8)),col=add((cols(np.stack([(occl*255).astype(np.int64),extra.astype(np.int64)],1),'<i4')&0xff).astype(np.uint8)),idx=add((dl(idx.ravel(),'<i4')&0xffff).astype('<u2'))); parts.append(d)
     js=json.dumps(dict(name=name,sex=sex,bones=[dict(n=b,p=int(p),h=[round(float(x),5) for x in (h-np.array([0,gy,0]))*.1]) for b,p,h in zip(bl,par,hp)],eye=[round(float(x),4) for x in (I['eye']-[0,gy,0])*.1],top=float((I['top']-gy)*.1),parts=parts),separators=(',',':')).encode(); js+=b' '*(-len(js)%4)
-    open(f'{out}/{name}.bin','wb').write(struct.pack('<I',len(js))+js+buf); print(name,len(js)+len(buf),{k:len(o[k].P) for k in names},'height',float((I['top']-gy)*.1))
+    import gzip; raw=struct.pack('<I',len(js))+js+buf; open(f'{out}/{name}.bin.gz','wb').write(gzip.compress(raw,9,mtime=0)); print(name,len(js)+len(buf),{k:len(o[k].P) for k in names},'height',float((I['top']-gy)*.1))
 r='macrodetails/'
 def body(race,sex,mus,wt=0.,ideal=0.,tall=0.,**x):
     d={}

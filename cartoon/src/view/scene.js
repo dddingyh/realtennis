@@ -15,6 +15,7 @@ export class Stage {
   constructor(canvas) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.debug.checkShaderErrors = typeof location !== 'undefined' && /[?&]debug=1/.test(location.search);      // asking for errors makes the driver compile one shader after the other
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -85,6 +86,9 @@ export class Stage {
 
   /** resolves when the player models are loaded (or after `ms`, so that a bad connection cannot block the game) */
   loaded(ms = 15000) { return Promise.race([Promise.all(this.chars.map((c) => c && c.ready)), new Promise((r) => setTimeout(r, ms))]); }
+
+  /** Compile all shaders side by side in the driver's own threads, without freezing the page. */
+  warm(ms = 12000) { return Promise.race([this.renderer.compileAsync(this.scene, this.camera).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); }
 
   onEvent(e, state) {
     const v = this.venue, fx = this.fx;

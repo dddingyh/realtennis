@@ -16,18 +16,27 @@ for (const l of DEFAULT_LOOKS) l.portrait = new URL(`../../../assets/athletes/fa
 const arr = (v, unit) => { const l = unit ? v.length() || 1 : 1; return [v.x / l, v.y / l, v.z / l]; };
 const cache = new Map(), V = THREE.Vector3, Q = THREE.Quaternion, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t;
 const BASE = new URL('../../../assets/athletes/', import.meta.url).href;
+const VERSION = 2, STORE = 'realtennis-assets';      // raise VERSION when the files in assets/athletes change
+/** File from the browser's own store (second visit: no download), otherwise from the net. */
+async function stored(url) {
+  const key = `${url}?v=${VERSION}`; let c = null; try { c = await caches.open(STORE); const hit = await c.match(key); if (hit) return hit; } catch (e) { /* private mode or http: no store */ }
+  const r = await fetch(key); if (!r.ok) throw new Error(`${r.status} ${url}`); if (c) { try { await c.put(key, r.clone()); for (const q of await c.keys()) if (!q.url.endsWith(`?v=${VERSION}`)) c.delete(q); } catch (e) { /* store full */ } } return r;
+}
+/** Human mesh: gzip, planar delta-coded streams (tools/athletes/export.py). */
 export function loadBody(id) {
   if (cache.has(id)) return cache.get(id);
   const p = (async () => {
-    const buf = await (await fetch(`${BASE}${id}.bin`)).arrayBuffer(), n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n, geo = {};
+    const [res, pic] = await Promise.all([stored(`${BASE}${id}.bin.gz`), stored(`${BASE}${id}.jpg`).then((r) => r.blob()).then((b) => createImageBitmap(b, { imageOrientation: 'flipY' }))]);
+    const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n, geo = {};
+    const un = (A, off, N, k, Out) => { const a = new A(buf, o + off, N * k), b = new Out(N * k); for (let j = 0; j < k; j++) { let v = 0; for (let i = 0; i < N; i++) { v += a[j * N + i]; b[i * k + j] = v; } } return b; };      // columns of differences -> rows of values (wraps like the encoder)
     for (const q of meta.parts) {
-      const g = new THREE.BufferGeometry(), raw = new Uint16Array(buf, o + q.pos, q.n * 3), P = new Float32Array(q.n * 3); for (let i = 0; i < raw.length; i++) P[i] = q.lo[i % 3] + raw[i] / 65535 * (q.hi[i % 3] - q.lo[i % 3]);
-      const c = new Uint8Array(buf, o + q.col, q.n * 2), C = new Float32Array(q.n * 3); for (let i = 0; i < q.n; i++) { C[i * 3] = c[i * 2] / 255; C[i * 3 + 1] = c[i * 2 + 1] / 200; }
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, o + q.nor, q.n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, o + q.uv, q.n * 2), 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, o + q.si, q.n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, o + q.sw, q.n * 4), 4, true)); g.setAttribute('aInfo', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, o + q.idx, q.t * 3), 1));
+      const g = new THREE.BufferGeometry(), P = Float32Array.from(un(Uint16Array, q.pos, q.n, 3, Uint16Array), (x, i) => q.lo[i % 3] + x / 65535 * (q.hi[i % 3] - q.lo[i % 3])), uv = Float32Array.from(un(Uint16Array, q.uv, q.n, 2, Uint16Array), (x, i) => q.ul[i % 2] + x / 65535 * (q.uh[i % 2] - q.ul[i % 2])), nor = un(Uint8Array, q.nor, q.n, 3, Int8Array), c = un(Uint8Array, q.col, q.n, 2, Uint8Array), C = new Float32Array(q.n * 3), N4 = new Int8Array(q.n * 4);
+      for (let i = 0; i < q.n; i++) { C[i * 3] = c[i * 2] / 255; C[i * 3 + 1] = c[i * 2 + 1] / 200; for (let j = 0; j < 3; j++) N4[i * 4 + j] = nor[i * 3 + j]; }
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N4, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(un(Uint8Array, q.si, q.n, 4, Uint8Array), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(un(Uint8Array, q.sw, q.n, 4, Uint8Array), 4, true)); g.setAttribute('aInfo', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(un(Uint16Array, q.idx, q.t * 3, 1, Uint16Array), 1));
       g.boundingSphere = new THREE.Sphere(new V(0, 1, 0), 3); geo[q.name] = g;
     }
-    const tex = await new THREE.TextureLoader().loadAsync(`${BASE}${id}.jpg`); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; return { meta, geo, tex };
-  })(); cache.set(id, p); return p;
+    const tex = new THREE.Texture(pic); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true; return { meta, geo, tex };
+  })(); cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }
 // ---------------------------------------------------------------- materials
 let clothN = null;
