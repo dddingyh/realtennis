@@ -289,10 +289,11 @@ try {
       // rally + net button against the real zone state machine
       await h3.evaluate(() => { window.__sim.debugPlace(0, 0, 11.8, 'base'); window.__sim.debugFeed(1, { speedKmh: 50, topRpm: 1500 }); });
       await p3.waitForTimeout(400);
+      await h3.evaluate(() => { window.__zones = new Set(); setInterval(() => window.__zones.add(window.__sim.state.players[0].zone), 15); });      // all zones seen from here on
       await p3.tap('#btn-net');
       check('real sim: net button -> zone toNet/net reported back', await pollPage(p3, () => ['toNet', 'net'].includes(document.getElementById('btn-net').dataset.zone), null, 4000), await p3.getAttribute('#btn-net', 'data-zone'));
-      const z = await h3.evaluate(() => window.__sim.state.players[0].zone);
-      check('real sim: sim zone of the human changed', z === 'toNet' || z === 'net', z);
+      await pollPage(h3, () => window.__zones.has('toNet') || window.__zones.has('net'), null, 4000); const z = await h3.evaluate(() => [...window.__zones]);      // the button shows its own guess at once, the message needs a moment
+      check('real sim: sim zone of the human changed', z.includes('toNet') || z.includes('net'), z.join());
       await p3.screenshot({ path: `${out}/r04-real-net.png` });
       // a ball is coming: time a swing so that the contact lands near the ball (swing needs ~1.3-1.7 s to peak)
       await h3.evaluate(() => { window.__sim.debugPlace(0, 0, 11.8, 'base'); window.__sim.debugFeed(1, { speedKmh: 45, topRpm: 1200 }); });

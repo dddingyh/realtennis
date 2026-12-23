@@ -20,17 +20,16 @@ export function qFrom(az, el, roll = null) {
 
 /** Racket orientation from the phone. The heading has no absolute reference: it starts where the phone points, and slowly settles while it is held still. */
 export class PhoneRacket {
-  constructor() { this.q = null; this.fix = null; this.at = -1e9; this.un = 0; this.h = null; this.w = 0; this.el = 0; }
+  constructor() { this.q = null; this.fix = null; this.at = -1e9; this.un = 0; this.h = null; this.w = 0; this.el = 0; }      // headings are relative to the first one; stroke.js learns the player's own middle
   recenter() { this.fix = null; this.h = null; this.un = 0; }
   add(m, now) {
     const q0 = qnormalize(m.q), h = headingOf(q0), w = Math.hypot(...(m.w || [0, 0, 0])), dt = clamp((now - this.at) / 1000, 0, 0.1); this.at = now; this.w = w;
     if (this.fix === null && h !== null) this.fix = h;
-    if (h !== null && this.fix !== null) { const e = Math.atan2(Math.sin(h - this.fix), Math.cos(h - this.fix)); if (w < 45 && Math.abs(e) < 0.6) this.fix += e * (1 - Math.exp(-0.35 * dt)); }
     this.q = qmul(qyaw(this.fix || 0), q0); const a = qrot(this.q, [0, 1, 0]), hz = Math.hypot(a[0], a[2]); this.el = Math.asin(clamp(a[1], -1, 1)) / D;
     // heading without jumps; while the racket points (almost) straight up or down it has none and the last one stays
     if (hz > 0.25) { const g = Math.atan2(a[0], -a[2]) / D; if (this.h !== null) this.un += ((g - this.h + 540) % 360) - 180; else this.un = g; this.h = g; if (w < 60 && Math.abs(this.un) > 200) this.un = g; }
   }
-  live(now) { return !this.q || now - this.at > 600 ? null : { q: this.q, axis: qrot(this.q, [0, 1, 0]), az: this.un, el: this.el, w: this.w }; }
+  live(now) { return !this.q || now - this.at > 600 ? null : { q: this.q, axis: qrot(this.q, [0, 1, 0]), az: this.un, el: this.el, w: this.w, phone: true }; }
 }
 
 const FLICK = 1.7, FLICK_FULL = 6.5;            // screen widths per second: slowest stroke, full power

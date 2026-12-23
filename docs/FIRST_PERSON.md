@@ -13,9 +13,16 @@ A page of its own: https://dddingyh.github.io/realtennis/first-person/ . It shar
 | `src/recorder.js` | the last strokes as data, for tuning with real movements |
 | `src/guide.js` | ring in the air where the ball will be met |
 
-How a stroke works (`src/stroke.js`, DOM-free): the player's own turn drives a real stroke at every moment. Heading to the side = take-back (phase 0 to 0.27), coming through = swing (to 0.5, the contact), then the finish, then ready again. The ball is played when the live racket comes through (10 to 30 ms after the real contact in player-like data), not when the phone's recogniser reports it (its message is only used for serves and overheads, or when no orientation arrives). If the hand is ahead of the ball, the racket waits just behind the contact; if the hand stops, the stroke finishes by itself; a take-back is never taken for a stroke. Most of the take-back also happens by itself early, so that the player stands sideways before the ball arrives. Mouse and keys use the same path.
+How a stroke works (`src/stroke.js`, DOM-free): the racket is where the player's hand is, ball or no ball. Turning the phone turns the body: 0 = in front, 105 degrees = complete take-back, to the right a one-handed forehand, to the left a two-handed backhand; the view turns along (40 degrees at a complete take-back) and comes back through the contact to the other side with the follow-through. An incoming ball starts the turn to its side by itself (`auto`), the hand adds the rest.
 
-The view turns to the side where the ball will be played (at most 32 degrees plus 6 for the take-back, spring-smoothed, no roll) and the ball passes 0.8 to 0.9 m beside the body. The racket stays in the picture during the whole take-back. The arms are the athlete's (`createCharacter(look, { arms: true, ... })`).
+What recordings of a real player showed, and what follows from it:
+- The phone does not know where the screen is, and players wait with the tip up and to one side (-50 to -120 degrees). The middle is therefore learned from how the racket is held while waiting (`c`), never from the first heading.
+- A forehand take-back often goes over the head. There the heading flips by 180 degrees: frames with a (nearly) vertical racket carry no speed, a rising tip is no stroke, and headings far behind the back belong to the side of the ball.
+- Take-backs reach 400 to 600 deg/s, strokes 950 to 1250: a stroke needs more than `wMin`.
+- The stroke comes 75 to 215 ms after the ideal contact: rhythm offset 150 ms to start with, then learned.
+- The heading at the fastest moment scatters by about 35 degrees, so the direction of the shot reacts gently (`AimTracker span 45`).
+
+The ball is played when the live racket comes through, not when the phone's recogniser reports it (its message is only used for serves and overheads, or when no orientation arrives). If the hand is ahead of the ball, the racket waits just behind the contact; if the hand stops, the stroke finishes by itself. Mouse and keys use the same path. The ball passes 0.8 to 0.9 m beside the body.
 
 Recorder (`src/recorder.js`): pause menu, 复制挥拍记录 / 下载文件. The last 14 balls at 30 Hz: racket heading, elevation and speed, stroke phase, view, ball and racket position relative to the eye, and the events. No personal data; nothing is sent by itself.
 

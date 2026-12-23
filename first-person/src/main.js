@@ -59,10 +59,10 @@ function menu() {
 
 let isReady = false; const ready = (v) => { isReady = v; const b = $('#mStart'); if (b) { b.disabled = !v; b.textContent = v ? '开始比赛 ▶' : '正在准备球场…'; } };
 // ------------------------------------------------------------------ strokes of the live racket
-const rec = new Recorder(); let aim = new AimTracker(), shotHint = null, lastFire = null; const clock = () => performance.now() / 1000;
+const rec = new Recorder(); let aim = new AimTracker({ span: 45 }), shotHint = null, lastFire = null; const clock = () => performance.now() / 1000;
 /** the racket came through (stroke.js): play the ball now, without waiting for the phone's own recogniser */
 view.onFire = (f) => {
-  if (!sim || S.control !== 'phone') return null; const shot = (remote && remote.override) || (f.rise > 32 && f.speed < 1100 ? 'lob' : f.rise > 7 ? 'topspin' : f.rise < -9 ? 'slice' : 'flat'), m = { side: f.side, head: -f.head, ts: performance.now() }, dirX = aim.aim(m), power = powerFromPeak(f.speed);
+  if (!sim || S.control !== 'phone') return null; const r = f.rise + (f.side === 'bh' ? 13 : 5), shot = (remote && remote.override) || (r > 38 && f.speed < 1100 ? 'lob' : r < -17 ? 'slice' : r < -3 && f.speed > 1050 ? 'flat' : 'topspin'), m = { side: f.side, head: -f.head, ts: performance.now() }, dirX = aim.aim(m), power = powerFromPeak(f.speed);
   lastFire = m; rec.event(clock(), 'fire', { side: f.side, shot, dps: Math.round(f.speed), rise: Math.round(f.rise), head: Math.round(f.head), dir: dirX === null ? null : +dirX.toFixed(2) }); sim.swing(0, { shot, power, ageMs: 45, source: 'remote', side: f.side, sure: true, dirX: dirX ?? 0 }); return shot;
 };
 /** messages of the phone's recogniser are only needed for serves and overheads, or when its orientation does not arrive */
@@ -74,7 +74,7 @@ async function start() { view.reset();
   if (start.busy) return; start.busy = true; try { await setScene(); if (S.control === 'phone') await ensureHost(); } finally { start.busy = false; }
   leave(); const phone = S.control === 'phone', fmt = (FORMATS.find((f) => f.id === S.format) || FORMATS[1]).format, opp = LOOKS[S.opponent % LOOKS.length];
   sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: { ...realPace(S.speed), IDEAL_LAT: { fh: 0.90, bh: 0.78 } }, seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
-  if (phone) { applyRhythm(sim, 0); if (host) { remote = new RemoteAdapter(sim, 0, host, { aimMode: 'swing', style: S.swingStyle }); remote.onPose = () => {}; remote.accept = accept; remote.onIgnored = (m) => rec.event(clock(), 'phone', { side: m.side, shot: m.shot, prep: !!m.prep }); host.send({ t: 'mode', pose: true, game: true }); } } if (phone) { const p = sim.P[0]; p.biasOn = true; p.biasMs = 45; p.biasN = 0; p.lagInit = true; p.lagMs = 45; aim = new AimTracker(); } input = attachFirstPerson(sim, 0, { onStroke: (o) => { view.shot = o.shot === 'auto' ? 'topspin' : o.shot; view.stroke.kick(o.side); } });      // keys and mouse always work, also as a fallback
+  if (phone) { applyRhythm(sim, 0); if (host) { remote = new RemoteAdapter(sim, 0, host, { aimMode: 'swing', style: S.swingStyle }); remote.onPose = () => {}; remote.accept = accept; remote.onIgnored = (m) => rec.event(clock(), 'phone', { side: m.side, shot: m.shot, prep: !!m.prep }); host.send({ t: 'mode', pose: true, game: true }); } } if (phone) { const p = sim.P[0]; p.biasOn = true; p.biasMs = 150; p.biasN = 0; p.lagInit = true; p.lagMs = 45; aim = new AimTracker({ span: 45 }); } input = attachFirstPerson(sim, 0, { onStroke: (o) => { view.shot = o.shot === 'auto' ? 'topspin' : o.shot; view.stroke.kick(o.side); } });      // keys and mouse always work, also as a fallback
   stage.ball.showTiming = false; stage.ball.showLanding = true; stage.ball.resetTrail(); view.snap(); sfx.setSurface(S.surface); sfx.setMuted(!S.sound); hud.setNames(names); hud.clearFx(); hud.setSoundIcon(S.sound); hud.setPhone(phone ? phoneState : null); hud.setKeyHelp(FP_HELP); hud.showKeyHelp(!phone); clearTimeout(start.k); start.k = setTimeout(() => hud.showKeyHelp(false), 12000);
   lastPaused = false; endTimer = lastServe = 0; for (const x of ['#menu', '#end', '#pause']) $(x).classList.add('hidden'); $('#hud').classList.remove('hidden'); mode = 'playing'; boards(); sfx.unlock();
 }
@@ -97,7 +97,7 @@ function dispatch(ev, st) {
 }
 function record(st) {
   const p = sim.P[0].plan, V = view, L = live(), s = V.st, b = st.ball.pos, e = V.eye, q = V.sweet, cm = (x) => Math.round(x * 100), D = 180 / Math.PI; if (!s) return;
-  rec.frame(clock(), sim.phase === 'rally' && p ? `${sim.rl.shots}` : null, [L && L.az !== undefined ? Math.round(L.az) : null, L && L.el !== undefined ? Math.round(L.el) : null, L && L.w != null ? Math.round(L.w) : null, s.side === 'fh' ? 1 : 2, 'rftc'.indexOf({ ready: 'r', forward: 'f', through: 't', recover: 'c' }[s.state]), Math.round(s.ph * 100), Math.round(V.yaw * D), Math.round(V.pitch * D), cm(b.x - e.x), cm(b.y - e.y), cm(e.z - b.z), p ? Math.round((p.tContact - sim.time) / sim.timeScale * 1000) : null, p ? (p.side === 'fh' ? 1 : 2) : 0, cm(q.x - e.x), cm(q.y - e.y), cm(e.z - q.z)]);
+  rec.frame(clock(), sim.phase === 'rally' && p ? `${sim.rl.shots}` : null, [L && L.az !== undefined ? Math.round(L.az) : null, L && L.el !== undefined ? Math.round(L.el) : null, L && L.w != null ? Math.round(L.w) : null, s.side === 'fh' ? 1 : 2, 'rftc'.indexOf({ ready: 'r', forward: 'f', through: 't', recover: 'c' }[s.state]), Math.round(s.ph * 100), Math.round(V.yaw * D), Math.round(V.pitch * D), cm(b.x - e.x), cm(b.y - e.y), cm(e.z - b.z), p ? Math.round((p.tContact - sim.time) / sim.timeScale * 1000) : null, p ? (p.side === 'fh' ? 1 : 2) : 0, cm(q.x - e.x), cm(q.y - e.y), cm(e.z - q.z), V.stroke.c === undefined ? null : Math.round(V.stroke.c), Number.isFinite(V.stroke.rel) ? Math.round(V.stroke.rel) : null]);
 }
 let cueKey = '', whooshed = '';
 function cue(st) {
