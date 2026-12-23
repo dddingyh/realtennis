@@ -28,11 +28,12 @@ export class AIBrain {
   /** Map level 0..1 to concrete limits (also callable after changing this.level). */
   configure(sim) {
     const L = this.level, p = sim.P[this.i];
-    this.sigmaT = AI_TUNE.sigmaMin + AI_TUNE.sigmaRange * Math.pow(1 - L, AI_TUNE.sigmaExp);
+    const pace = sim.K.PACE || 1;                                      // real gravity (tuning.realPace): human time stays human time
+    this.sigmaT = AI_TUNE.sigmaMin + AI_TUNE.sigmaRange * Math.pow(1 - L, AI_TUNE.sigmaExp); this.sigmaT /= pace;
     this.tactic = lerp(AI_TUNE.tacticLo, AI_TUNE.tacticHi, L);
     this.aimMax = lerp(AI_TUNE.aimLo, AI_TUNE.aimHi, L) * this.S.aimMax;
     this.powNoise = lerp(0.15, 0.05, L);
-    p.reaction = lerp(AI_TUNE.reactLo, AI_TUNE.reactHi, L);
+    p.reaction = lerp(AI_TUNE.reactLo, AI_TUNE.reactHi, L) / pace;
     p.fhBias = this.S.fh; p.aggr = clamp(this.S.aggr + 0.15 * (L - 0.5), 0, 1);
     p.perceive = lerp(0.6, 0.12, L);
   }

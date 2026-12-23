@@ -15,7 +15,6 @@ const KMH = 3.6;
 const RPM_ = Math.PI / 30;
 const EMPTY_PRED = { path: [], landing: null, contact: null };
 const sgn = (x) => (x < 0 ? -1 : 1);
-const FOLLOW = 0.38;                   // follow-through duration (s)
 const PLAN_DT = 1 / 240;
 
 export const DEFAULT_LOOK = null;
@@ -458,6 +457,7 @@ export class ArcadeSim2 {
         if (!pl.sideLocked && this.time >= pl.tContact - this.K.LOCK_TIME) { pl.sideLocked = true; pl.pub.sideLocked = true; }
         if (!pl.snap && this.time >= pl.tContact) this._snapPlan(p);
         if (pl.swing && !pl.resolved && this.time >= (pl.tHit ?? pl.tContact) - 1e-9 && !this._strokeComing(p, pl) && !this._tooHigh(p, pl)) this._resolve(p);
+        else if (p.human && !pl.swing && pl.kind === 'smash' && !pl.bounces && this.b.bounces === 0 && this.time > pl.tContact + 0.14 + (p.biasOn ? this._biasSim(p) : 0) && this.b.pos.y < 2.3) { p.declined = this.rl.shots; this._planFor(p, null); if (!p.plan) p.recover = this._home(p); }      // not smashed: fall back and play it after the bounce
         else if (!pl.swing && this.time > pl.tContact + Math.max(0.32, p.biasOn ? this._biasSim(p) + this.K.REMOTE.T_MISS_LATE : 0)) { if (pl.tooEarly) this._airSwing(p, pl.tooEarly, 'early'); pl.expired = true; p.plan = null; p.recover = this._home(p); }
       }
     }
@@ -898,7 +898,7 @@ export class ArcadeSim2 {
   _vmaxOf(p) { return this.K.VMAX * (0.72 + 0.28 * p.stamina); }
   _moveTime(p, d, tx, tz) {
     const back = d > 0.01 ? Math.max(0, tz * p.facing) / d : 0;                       // share of the run that goes away from the net (backpedalling is slower)
-    const vm = this._vmaxOf(p) * (1 - (1 - this.K.BACKRUN) * back), a = this.K.ACC, bdec = this.K.DEC;
+    const vm = (p.float && back < 0.2 ? Math.max(this._vmaxOf(p), this.K.RUSH_VMAX * 0.95) : this._vmaxOf(p)) * (1 - (1 - this.K.BACKRUN) * back), a = this.K.ACC, bdec = this.K.DEC;
     let t;
     const dEq = vm * vm * 0.5 * (1 / a + 1 / bdec);
     if (d < dEq) { const v = Math.sqrt(2 * d / (1 / a + 1 / bdec)); t = v / a + v / bdec; }
@@ -943,6 +943,9 @@ export class ArcadeSim2 {
       else if (!inCourt(L.x, L.z)) return;                               // going out -> let it go
     } else if (b0 === 0 && !pred.landing) return;
     const netMode = p.zone === 'net' || p.zone === 'toNet';
+    // a floating ball (high and slow) is an invitation: run up and put it away, out of the air if possible
+    if (b0 === 0 && !rl.serve) { let top = 0; for (const s of pred.path) { if (s.b) break; if (s.y > top) top = s.y; } p.float = top > K.FLOAT_Y && pred.landing && Math.hypot(b.vel.x, b.vel.z) < K.FLOAT_V; } else if (b0 === 0) p.float = false;
+    const attack = p.chance || p.float, noSmash = p.declined === rl.shots;
     const cands = [];
     const kLate = p.biasOn ? Math.max(0, Math.round(this._biasSim(p) * 0.85 * 60)) : 0;
     const path = pred.path;
@@ -961,10 +964,10 @@ export class ArcadeSim2 {
       const y = m.y;
       let kind = null, comfort = 0;
       if (nb === 0 && b0 === 0) {
-        if (y >= 2.0 && y <= K.SMASH_Y && az <= 9.6) { kind = 'smash'; comfort = 1; }
+        if (y >= 2.0 && y <= K.SMASH_Y && az <= 10.4) { if (noSmash) continue; kind = 'smash'; comfort = 1; }
         else if (netMode && az <= 7.4 && y >= 0.45 && y <= 2.0) { kind = 'volley'; comfort = y >= 0.65 && y <= 2.0 ? 1 : 0.5; }
       } else if (b0 === 0 ? nb === 1 : true) {
-        if (y >= 1.95 && y <= K.SMASH_Y && az <= 10.5 && s.vy < 0) { kind = 'smash'; comfort = 0.9; }        // a high bounce comes down overhead
+        if (!noSmash && y >= 1.95 && y <= K.SMASH_Y && az <= 10.5 && s.vy < 0) { kind = 'smash'; comfort = 0.9; }        // a high bounce comes down overhead
         else if (y >= 0.6 && y <= 1.6) { kind = 'ground'; comfort = 1; }
         else if (y >= 0.32 && y <= 2.15) { kind = 'ground'; comfort = 0.4; }
         else if (y >= 0.2 && y <= 2.3) { kind = 'ground'; comfort = 0.2; }
@@ -1013,7 +1016,7 @@ export class ArcadeSim2 {
       for (const c of cands) {                       // overhead balls are smashed as soon as they are reachable
         if (c.kind !== 'smash') continue;
         const e = evalCand(c);
-        if (e.margin >= 0.1) { chosen = { c, e }; break; }
+        if (e.margin >= (attack ? 0 : 0.1)) { chosen = { c, e }; break; }
       }
     }
     if (!chosen && netMode) {
@@ -1029,7 +1032,7 @@ export class ArcadeSim2 {
     if (!chosen) {
       // intercept choice: among the reachable contact points take the most comfortable one (height 0.8-1.25 m), at the preferred
       // depth for this player's aggression (on the rise inside the baseline vs dropping back), with enough time to settle
-      const zPref = p.chance ? 7.5 : lerp(K.Z_BACK, K.Z_FRONT, aggr), tK = p.chance ? 0.9 : 0;          // a weak ball: step in and take it early, before the opponent has recovered
+      const zPref = attack ? 7.5 : lerp(K.Z_BACK, K.Z_FRONT, aggr), tK = attack ? 0.9 : 0;          // a weak ball: step in and take it early, before the opponent has recovered
       for (const pass of [K.MARGIN_MIN, 0.0]) {
         let bs = -1e9;
         for (const c of cands) {
@@ -1205,7 +1208,7 @@ export class ArcadeSim2 {
     const fPace = clamp(1 - (side === 'bh' ? K.PACE_PEN_BH : K.PACE_PEN_FH) * Math.max(0, vIn - 22), 0.55, 1);
     const y = B.pos.y;
     let fH = 1;
-    const lo = kind === 'volley' ? 0.7 : 0.6, hi = kind === 'volley' ? 1.9 : kind === 'smash' ? 3.35 : p.chance ? 2.2 : 1.45;      // a high, weak ball inside the court is there to be put away
+    const lo = kind === 'volley' ? 0.7 : 0.6, hi = kind === 'volley' ? 1.9 : kind === 'smash' ? 3.35 : p.chance || p.float ? 2.2 : 1.45;      // a high, weak ball inside the court is there to be put away
     if (y < lo) fH = 1 - 0.4 * clamp((lo - y) / 0.4, 0, 1);
     else if (y > hi) fH = 1 - 0.3 * clamp((y - hi) / 1.0, 0, 1);
     // heavy incoming topspin kick above the shoulder is hard to handle (slice / lob much less so)
@@ -1236,9 +1239,10 @@ export class ArcadeSim2 {
     const sideF = (side === 'fh' ? K.FH_POWER : K.BH_POWER) * K.ballSpeedScale;
     const topF = (side === 'fh' ? 1.10 : 1.0) * (reachT > 0.6 ? 0.8 : 1) * K.spinScale;
     if (save) {
-      tz = fOpp * lerp(8.6, 5.6, sev);
-      top = 500 * RPM_; elevation = lerp(47, 56, sev) * Math.PI / 180;
-      speed = 18; clear = 0.4; kindKey = 'lob'; shotName = 'lob';
+      // a real blocked ball: it keeps some of the pace, travels in a moderate arc and lands short; only the worst ones pop up
+      tz = fOpp * lerp(9.2, 6.6, sev);
+      top = 350 * RPM_; elevation = (lerp(K.SAVE_EL[0], K.SAVE_EL[1], sev * sev) + this.rng.range(-1.5, 2.5)) * Math.PI / 180;
+      speed = 18; clear = 0.3; kindKey = 'lob'; shotName = sw.shot === 'slice' ? 'slice' : sw.shot === 'lob' ? 'lob' : 'topspin';
     } else if (kind === 'lob') {
       params = strokeParams('topspin', 0.4);
       tz = fOpp * (HALF - lerp(2.2, 1.0, power));
@@ -1371,7 +1375,7 @@ export class ArcadeSim2 {
         if (p.zone === 'toNet') vcap = this.K.RUSH_VMAX; else if (p.zone === 'toBase') vcap = this._vmaxOf(p) * 0.92; else vcap *= this.K.RECOVER_SPEED;
         if (p.zone === 'toNet' || p.zone === 'net') { p.recover = this._home(p); target = p.recover; }
       }
-      if (p.zone === 'toNet' && kind === 'chase') vcap = Math.max(vcap, this.K.RUSH_VMAX * 0.95);
+      if ((p.zone === 'toNet' || (p.float && target && (target.z - p.pos.z) * p.facing < -0.5)) && kind === 'chase') vcap = Math.max(vcap, this.K.RUSH_VMAX * 0.95);
     }
     // ---- zone transitions
     const az = Math.abs(p.pos.z);
@@ -1442,6 +1446,7 @@ export class ArcadeSim2 {
   }
 
   _animate(p, h, sp, kind, time) {
+    const FOLLOW = 0.38 / (this.K.PACE || 1);                                       // follow-through (s)
     const a = p.anim;
     const acc = (sp - p.prevSpeed) / h;
     p.prevSpeed = sp;

@@ -133,6 +133,8 @@ export const AIM_ASSIST = 0.9, AIM_LIMIT = 3.45, AIM_GAIN = 1.25;
 export const HOLD_RATE = 0.3, HOLD_MAX = 0.17, HOLD_FWD = 0.75;     // speed factor, max real s per ball, starts when the ball is this far in front (m)
 // -- desperate save: a ball that is barely reachable (or hit very badly) comes back as a slow, short, high ball instead of an error
 export const SAVE_REACH = 0.65, SAVE_Q = 0.28, SAVE_DASH = 1.1;      // extra reach (m), quality below which a stroke becomes a save, last-moment sprint
+export const SAVE_EL = [15, 30];                                     // launch angle (deg) of the best / worst blocked ball
+export const FLOAT_Y = 2.9, FLOAT_V = 16;                            // a ball that rises higher and travels slower than this (m, m/s) is attacked by running up to it
 export const SAVE_STAGGER = 1.1;                                   // s off balance after the worst save (cannot recover yet): the open court is the price
 export const CHANCE_PACE = 0.12;                                    // extra pace when a weak ball is attacked with a firm swing
 // -- risk for humans: the assist keeps ordinary balls in, but hitting very hard while not set up is a gamble
@@ -153,6 +155,17 @@ export function makeK(overrides = {}) {
   K.SETUP_TIME = SETTLE;
   applyTuning(K, overrides);
   return K;
+}
+/**
+ * Real gravity. timeScale 0.8 shows the whole match in slow motion, which also makes every ball float (gravity looks like 0.64 g). These settings keep the
+ * same rhythm for the player but at true speed: the clock runs at 1, strokes and legs are slower instead, reaction and timing windows keep their real length.
+ * Use: new ArcadeSim({ timeScale: 1, tuning: realPace(0.8) }).
+ */
+export function realPace(p = 0.8) {
+  const o = { PACE: p, ballSpeedScale: BALL_SPEED_SCALE * (0.30 + 0.70 * p) }, len = (k) => { o[k] = MODULE[k] / p; };
+  for (const k of ['VMAX', 'RUSH_VMAX', 'WALK_SPEED']) o[k] = MODULE[k] * (0.20 + 0.80 * p); for (const k of ['ACC', 'DEC', 'RUSH_ACC']) o[k] = MODULE[k] * p * p * 1.25; o.JERK = JERK * p * p;
+  for (const k of ['HUMAN_REACTION', 'SETTLE', 'T_FULL', 'T_FULL_EARLY', 'T_FULL_LATE', 'T_MISS', 'T_MISS_LATE', 'T_PERFECT', 'T_FULL_PHONE', 'LOCK_TIME', 'BACK_T', 'BACK_WAIT', 'PREP_WAIT', 'PRESSURE_REACT', 'SAVE_STAGGER', 'SMASH_EARLY']) len(k);
+  return o;
 }
 /** Merge `t` into K (nested objects are merged one level deep). Unknown keys are accepted (the lab may add its own). */
 export function applyTuning(K, t) {

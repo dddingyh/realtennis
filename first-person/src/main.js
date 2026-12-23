@@ -9,28 +9,30 @@ import { Stage } from '../../cartoon/src/view/scene.js';
 import { createCharacter, DEFAULT_LOOKS as LOOKS } from '../../cartoon/src/view/real/athlete.js';
 import { FORMATS } from '../../cartoon/src/ui/menu.js';
 import { createHud, renderEnd, pointLabel, SHOT_NAMES } from '../../cartoon/src/ui/hud.js';
+import { realPace } from '../../cartoon/src/engine/tuning.js';
+import { FP } from './tuning.js';
 import { attachFirstPerson, PhoneRacket, FP_HELP, qFrom } from './input.js';
 import { FirstPersonView } from './view.js';
 import { ContactGuide } from './guide.js';
 
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), KEY = 'realtennis.firstperson', clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const S = { control: 'phone', surface: 'hard', light: 'night', hand: 'R', format: 'set', level: 0.35, speed: 0.8, swingStyle: 'casual', opponent: 1, sound: true };
+const S = { control: 'phone', surface: 'hard', light: 'night', hand: 'R', format: 'set', level: 0.35, speed: FP.pace, swingStyle: 'casual', opponent: 1, sound: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* private mode */ }
 for (const k of ['control', 'surface', 'light', 'hand', 'format', 'swingStyle']) if (Q.get(k)) S[k] = Q.get(k); for (const k of ['level', 'speed', 'opponent']) if (Q.get(k)) S[k] = Number(Q.get(k)); if (Q.get('fmt')) S.format = Q.get('fmt');
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
 // ------------------------------------------------------------------ stage
 let stage; try { stage = new Stage($('#gl')); } catch (e) { console.error(e); $('#loading').classList.add('hidden'); $('#nogl').classList.remove('hidden'); throw e; }
-const view = new FirstPersonView(stage.camera, stage.scene), guide = new ContactGuide(), sfx = new Sfx(), nobody = () => ({ object3d: new THREE.Group(), update() {}, dispose() {}, ready: Promise.resolve() }); stage.scene.add(guide.group);
+const view = new FirstPersonView(stage.camera, stage.scene), guide = new ContactGuide(), sfx = new Sfx(), nobody = () => ({ object3d: new THREE.Group(), update() {}, dispose() {}, ready: Promise.resolve(), anchor: (kind, out) => view.toss(out) }); stage.scene.add(guide.group);
 stage.rig = { set aspect(a) { view.aspect = a; }, get aspect() { return view.aspect; }, mode: '', shake: (a) => view.shake(a), snap: () => view.snap(), update() {} };      // this page moves the camera itself
-let sim = null, mode = 'loading', hud, input = null, remote = null, host = null, phoneState = null, racket = null, lastPaused = false, endTimer = 0, lastServe = 0, lastWinner = 0, slow = 0; const names = ['你', '对手'], tmp = { x: 0, y: 0 };
-const setScene = async () => { stage.setLight(S.light === 'night'); stage.setSurface(S.surface); stage.setCharacters((look, o) => (o.index === 0 ? nobody() : createCharacter(look)), [{ id: 'self' }, LOOKS[S.opponent % LOOKS.length]]); await Promise.all([stage.loaded(), view.setHand(S.hand)]); };
+let sim = null, mode = 'loading', hud, input = null, remote = null, host = null, phoneState = null, racket = null, lastPaused = false, endTimer = 0, lastServe = 0, lastWinner = 0; const names = ['你', '对手'], tmp = { x: 0, y: 0 };
+const setScene = async () => { stage.setLight(S.light === 'night'); stage.setSurface(S.surface); stage.setCharacters((look, o) => (o.index === 0 ? nobody() : createCharacter(look)), [{ id: 'self' }, LOOKS[S.opponent % LOOKS.length]]); await Promise.all([stage.loaded(), view.ready]); };
 
 // ------------------------------------------------------------------ phone
 async function ensureHost() {
   if (host) return; try {
     host = createRemoteHost({ controllerBase: new URL('../cartoon/controller.html', location.href).href, local: Q.get('local') === '1',
-      onMessage: (m) => { if (m.t === 'hello' && (m.hand === 'L' || m.hand === 'R') && m.hand !== S.hand) { S.hand = m.hand; save(); view.setHand(S.hand); } if (m.t === 'hello' && !remote) host.send({ t: 'mode', pose: true, game: true }); if (m.t === 'pose' && racket) racket.add(m, performance.now()); if (m.t === 'btn' && m.id === 'recenter' && racket) racket.recenter(); if (remote) remote.handle(m); },
+      onMessage: (m) => { if (m.t === 'hello' && (m.hand === 'L' || m.hand === 'R') && m.hand !== S.hand) { S.hand = m.hand; save(); } if (m.t === 'hello' && !remote) host.send({ t: 'mode', pose: true, game: true }); if (m.t === 'pose' && racket) racket.add(m, performance.now()); if (m.t === 'btn' && m.id === 'recenter' && racket) racket.recenter(); if (remote) remote.handle(m); },
       onStatus: (st) => { phoneState = st; if (hud) hud.setPhone(S.control === 'phone' ? st : null); showPhone(); if (st.controllerUrl && st.controllerUrl !== ensureHost.url) { ensureHost.url = st.controllerUrl; const c = $('#qr'); if (c) drawQR(c, st.controllerUrl, 4, { quiet: 2 }).catch(() => {}); } } });
     racket = new PhoneRacket();
   } catch (e) { console.warn('phone host failed', e); }
@@ -47,7 +49,7 @@ function menu() {
     <button class="start-btn" id="mStart">开始比赛 ▶</button><div class="how" id="how"></div><div class="links"><a href="../cartoon/index.html">电视转播版 →</a></div></div>`;
   const opts = { control: [['phone', '📱 手机当球拍'], ['mouse', '🖱 鼠标 / 键盘']], surface: [['hard', '硬地'], ['clay', '红土'], ['grass', '草地']], light: [['night', '夜场'], ['day', '日场']], level: [[0.15, '休闲'], [0.35, '简单'], [0.5, '普通'], [0.7, '困难'], [0.9, '大师']], format: FORMATS.map((f) => [f.id, f.name.replace('三盘两胜短盘', '三盘短盘')]), hand: [['R', '右手'], ['L', '左手']] };
   const how = () => { $('#phoneBox').classList.toggle('hidden', S.control !== 'phone'); $('#how').innerHTML = S.control === 'phone' ? '像握拍一样握住手机，屏幕朝向击球面。<b>侧身引拍，再转体挥出去</b>，往哪挥就打哪。球拍方向偏了，点手机上的“重置方向”。' : '<b>鼠标</b>带着球拍左右走，快速甩过去就是挥拍。也可以只用键盘：<b>→</b> 右侧击球，<b>←</b> 左侧击球，<b>Shift</b> 切削，<b>↓</b> 挑高，<b>↑</b> 上网，<b>空格</b> 发球。'; };
-  el.querySelectorAll('[data-seg]').forEach((box) => { const k = box.dataset.seg; box.className = 'seg'; for (const [v, n] of opts[k]) { const b = document.createElement('button'); b.type = 'button'; b.className = `segb${S[k] === v ? ' on' : ''}`; b.textContent = n; b.onclick = () => { S[k] = v; save(); box.querySelectorAll('.segb').forEach((x) => x.classList.toggle('on', x === b)); if (k === 'control') { how(); if (v === 'phone') ensureHost().then(showPhone); } if (k === 'hand') view.setHand(v); if (k === 'light' || k === 'surface') setScene(); }; box.appendChild(b); } });
+  el.querySelectorAll('[data-seg]').forEach((box) => { const k = box.dataset.seg; box.className = 'seg'; for (const [v, n] of opts[k]) { const b = document.createElement('button'); b.type = 'button'; b.className = `segb${S[k] === v ? ' on' : ''}`; b.textContent = n; b.onclick = () => { S[k] = v; save(); box.querySelectorAll('.segb').forEach((x) => x.classList.toggle('on', x === b)); if (k === 'control') { how(); if (v === 'phone') ensureHost().then(showPhone); } if (k === 'light' || k === 'surface') setScene(); }; box.appendChild(b); } });
   $('#mStart').onclick = start; how(); showPhone(); if (ensureHost.url) drawQR($('#qr'), ensureHost.url, 4, { quiet: 2 }).catch(() => {});
 }
 
@@ -56,10 +58,10 @@ const leave = () => { if (input) { input(); input = null; } if (remote) { remote
 async function start() {
   if (start.busy) return; start.busy = true; try { await setScene(); if (S.control === 'phone') await ensureHost(); } finally { start.busy = false; }
   leave(); const phone = S.control === 'phone', fmt = (FORMATS.find((f) => f.id === S.format) || FORMATS[1]).format, opp = LOOKS[S.opponent % LOOKS.length];
-  sim = new ArcadeSim({ surface: S.surface, timeScale: S.speed, seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
+  sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: realPace(S.speed), seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
   if (phone) { applyRhythm(sim, 0); if (host) { remote = new RemoteAdapter(sim, 0, host, { aimMode: 'swing', style: S.swingStyle }); remote.onPose = () => {}; host.send({ t: 'mode', pose: true, game: true }); } } input = attachFirstPerson(sim, 0);      // keys and mouse always work, also as a fallback
   stage.ball.showTiming = false; stage.ball.showLanding = true; stage.ball.resetTrail(); view.snap(); sfx.setSurface(S.surface); sfx.setMuted(!S.sound); hud.setNames(names); hud.clearFx(); hud.setSoundIcon(S.sound); hud.setPhone(phone ? phoneState : null); hud.setKeyHelp(FP_HELP); hud.showKeyHelp(!phone); clearTimeout(start.k); start.k = setTimeout(() => hud.showKeyHelp(false), 12000);
-  lastPaused = false; endTimer = lastServe = slow = 0; for (const x of ['#menu', '#end', '#pause']) $(x).classList.add('hidden'); $('#hud').classList.remove('hidden'); mode = 'playing'; boards(); sfx.unlock();
+  lastPaused = false; endTimer = lastServe = 0; for (const x of ['#menu', '#end', '#pause']) $(x).classList.add('hidden'); $('#hud').classList.remove('hidden'); mode = 'playing'; boards(); sfx.unlock();
 }
 function toMenu() { leave(); sim = null; mode = 'menu'; cue(null); for (const x of ['#hud', '#end', '#pause']) $(x).classList.add('hidden'); $('#menu').classList.remove('hidden'); hud.clearFx(); menu(); }
 const pause = (v) => { if (sim && mode === 'playing') sim.pause(v); };
@@ -69,32 +71,34 @@ const pop = (t, k, sub, y = 0.22) => hud.pop(t, k, stage.size.w / 2, stage.size.
 function dispatch(ev, st) {
   for (const e of ev) { stage.onEvent(e, st); switch (e.type) {
     case 'hit': sfx.hit({ ...e, type: e.serve ? 'serve' : undefined, shot: e.serve ? 'smash' : e.shot }); if (e.serve) { lastServe = e.speedKmh || 0; hud.serveSpeed(lastServe); boards(); }
-      if (e.by === 0) { view.onHit(e.pos || st.ball.pos, e.power || 0.6, st.lastShot && st.lastShot.target, e.serve || e.shot === 'smash' ? 'fh' : e.side); const v = `${Math.round(e.speedKmh || 0)} km/h`; if (e.serve) break; if (e.mishit === 'side') pop(e.side === 'fh' ? '这球在正手边' : '这球在反手边', 'late', '勉强挡回'); else if (e.shot === 'smash') pop('高压！', 'perfect', v); else pop(e.save ? '救回来了' : e.quality > 0.8 ? '漂亮！' : SHOT_NAMES[e.req || e.shot] || '好', e.save ? 'late' : e.quality > 0.8 ? 'perfect' : 'good', v); } break;
+      if (e.by === 0) { view.onHit(e.pos || st.ball.pos, e.power || 0.6); const v = `${Math.round(e.speedKmh || 0)} km/h`; if (e.serve) break; if (e.mishit === 'side') pop(e.side === 'fh' ? '这球在正手边' : '这球在反手边', 'late', '勉强挡回'); else if (e.shot === 'smash') pop('高压！', 'perfect', v); else pop(e.save ? '救回来了' : e.quality > 0.8 ? '漂亮！' : SHOT_NAMES[e.req || e.shot] || '好', e.save ? 'late' : e.quality > 0.8 ? 'perfect' : 'good', v); } break;
     case 'swingstart': if (e.by === 0) sfx._noise(0.13, { type: 'bandpass', freq: e.shot === 'serve' ? 700 : 1150, q: 0.8, gain: 0.15, attack: 0.03, decay: 0.1 }); break;
     case 'bounce': sfx.bounce(e); break; case 'net': sfx.net(e); sfx.ooh(); break; case 'whiff': sfx.handleEvents([e], st); if (e.by === 0) pop('挥空', 'wide'); break;
     case 'call': { sfx.handleEvents([e], st); const t = { OUT: 'OUT', FAULT: 'FAULT', 'DOUBLE FAULT': '双误', LET: 'LET' }[e.text]; if (t) pop(t, e.text === 'LET' ? 'let' : 'call', '', 0.3); break; }
     case 'point': lastWinner = e.winner; hud.showKeyHelp(false); sfx.applause(e.winner === 0 ? 1 : 0.65); boards(); break;
     case 'score': sfx.handleEvents([e], st); if (e.setWon) hud.banner(`${names[lastWinner]} 拿下一盘`, st.match.sets.map((s) => s.join('-')).join('  '), 'set'); else if (e.gameWon) hud.banner(`${names[lastWinner]} 赢下本局`, `${st.match.games[0]} - ${st.match.games[1]}`); boards(); break;
-    case 'big': if (e.kind === 'ace') { pop('ACE', 'ace', '', 0.34); slow = 1; } else if (e.kind === 'winner') { pop('好球!', 'big', '', 0.34); slow = 1; } else if (e.kind === 'match') { hud.banner('比赛结束', `${names[st.match.winner ?? lastWinner]} 获胜`, 'match'); sfx.applause(1); } break;
+    case 'big': if (e.kind === 'ace') { pop('ACE', 'ace', '', 0.34); } else if (e.kind === 'winner') { pop('好球!', 'big', '', 0.34); } else if (e.kind === 'match') { hud.banner('比赛结束', `${names[st.match.winner ?? lastWinner]} 获胜`, 'match'); sfx.applause(1); } break;
     case 'phase': boards(); break; default: } }
 }
-let cueKey = '';
+let cueKey = '', whooshed = '';
 function cue(st) {
   const p = st && st.players[0], pl = p && !sim.paused ? p.plan : null, t = pl ? pl.tContact - st.time : 9, on = pl && t < 1.3 && t > -0.1 && p.anim.name !== 'swing', right = on && (pl.side === 'fh') === (p.hand === 'R'), k = on ? (pl.kind === 'smash' ? 'up' : pl.side + right) : ''; if (k === cueKey) return; cueKey = k;
   const el = $('#sideCue'); el.className = on ? `on ${pl.kind === 'smash' ? 'up smash' : `${right ? 'right' : 'left'} ${pl.side}`}` : ''; if (on) el.textContent = pl.kind === 'smash' ? '高压' : pl.side === 'fh' ? '正手' : '反手';
 }
 
 // ------------------------------------------------------------------ loop
-const still = { pos: { x: 0.6, z: 12.7 }, vel: { x: 0, z: 0 }, y: 0 }, far = { pos: { x: 0, z: -12.4 }, vel: { x: 0, z: 0 } }; let last = performance.now(), avg = 16, slowT = 0;
+const still = { pos: { x: 0.6, z: 12.5 }, vel: { x: 0, z: 0 }, y: 0 }, far = { pos: { x: 0, z: -12.4 }, vel: { x: 0, z: 0 } }; let last = performance.now(), avg = 16, slowT = 0;
 /** one step of picture and game; also called by the tests with a fixed dt */
 function tick(dt) {
   if (sim && (mode === 'playing' || mode === 'ended')) {
     if (sim.paused !== lastPaused) { lastPaused = sim.paused; if (mode === 'playing') $('#pause').classList.toggle('hidden', !sim.paused); }
-    let ev = []; if (!sim.paused) { let k = 1; if (slow > 0) { slow -= dt; const u = clamp(slow / 0.8, 0, 1); k = 1 - 0.55 * u * u; } sim.step(dt * k); ev = sim.drainEvents(); } const st = sim.state; if (ev.length) dispatch(ev, st);
+    let ev = []; if (!sim.paused) { sim.step(dt); ev = sim.drainEvents(); } const st = sim.state; if (ev.length) dispatch(ev, st);
     if (remote) { if (ev.some((e) => e.type === 'hit' && e.by === 0 && !e.serve)) keepRhythm(sim, 0); try { remote.notify(ev, st); } catch (e) { /* the phone link must not stop the game */ } }
-    const d = sim.paused ? 0 : dt; stage.update(d, st, 0); if (d) view.update(d, { live: live(), me: st.players[0], opp: st.players[1], ball: st.ball, plan: sim.P[0].plan, time: sim.time, ts: sim.timeScale, serving: sim.phase === 'serving' && sim.match.server === 0 ? sim.sv.stage : null, anim: st.players[0].anim.name, tossAt: sim.sv ? sim.sv.tIdeal : null }); guide.update(d, st, 0, stage.camera); cue(st);
+    const d = sim.paused ? 0 : dt; stage.update(d, st, 0); if (d) view.update(d, { live: live(), me: st.players[0], opp: st.players[1], ball: st.ball, plan: sim.P[0].plan, time: sim.time, ts: sim.timeScale, serving: sim.phase === 'serving' && sim.match.server === 0 ? sim.sv.stage : null }); guide.update(d, st, 0, stage.camera); cue(st);
+    // the ball rushes past the ear: louder and higher the faster it comes
+    { const pl = sim.P[0].plan, tc = pl && !sim.paused ? pl.tContact - sim.time : 9; if (pl && tc < 0.30 && whooshed !== pl.tContact.toFixed(1)) { whooshed = pl.tContact.toFixed(1); const v = clamp((pl.inSpeed - 9) / 16, 0, 1); try { sfx._noise(0.30, { type: 'bandpass', freq: 420 + 700 * v, q: 1.2, gain: 0.05 + 0.13 * v, attack: 0.22, decay: 0.08, pan: (pl.side === 'fh') === (S.hand === 'R') ? 0.4 : -0.4 }); } catch (e) { /* sound is optional */ } } }
     if (mode === 'playing') { hud.update(st, 0); if (st.match.phase === 'match-over' && (endTimer += dt) > 3.4) { mode = 'ended'; $('#hud').classList.add('hidden'); renderEnd($('#end'), { state: st, humanIdx: 0, names, onAgain: start, onMenu: toMenu }); $('#end').classList.remove('hidden'); } }
-  } else { stage.update(dt, null, 0); guide.update(dt, null, 0, stage.camera); view.update(dt, { live: live(), me: { ...still, hand: 'R' }, opp: far, ball: null, plan: null, time: 0, ts: 1, serving: null, anim: '' }); }
+  } else { stage.update(dt, null, 0); guide.update(dt, null, 0, stage.camera); view.update(dt, { live: live(), me: { ...still, hand: 'R' }, opp: far, ball: null, plan: null, time: 0, ts: 1, serving: null }); }
 }
 function frame(now) {
   requestAnimationFrame(frame); const raw = Math.min(0.1, (now - last) / 1000); last = now; tick(Math.min(raw, 0.05)); stage.render(); avg += (raw * 1000 - avg) * 0.05;

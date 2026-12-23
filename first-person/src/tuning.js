@@ -1,16 +1,17 @@
 // Every number of the first-person feel in one place. Nothing here touches the broadcast version. Lengths in metres, angles in degrees, times in real seconds.
 export const FP = {
-  ahead: 0.48, aheadUp: -0.18,               // the eye sits this far in front of the feet during rallies (brings the contact closer) / for serves and overheads
-  inView: 31,                                // the hand never leaves the picture by more than this angle
-  hitTurn: 24,                               // racket at the contact: beside the body, turned this far forward
-  eye: 1.66, fov: 60, fovFar: 53,            // eye height; field of view near the ball / while the ball is far away
-  scale: 1.28,                               // racket size on screen (1 = real size)
-  turnView: 0.24, turnMax: 100,              // how much the view turns with the body; largest shown body turn
-  pivot: [0.12, -0.42, -0.02],               // shoulder seen from the eye (x toward the racket arm)
-  armFront: 0.60, armSide: 0.62,             // hand distance from the shoulder: in front of the body / beside it
-  lift: 0.17,                                // how far the hand rises when the racket points up
-  smooth: 0.016, catchUp: 0.030,             // s: smoothing of the live racket; closing the gap after the hit
-  wait: 0.28, waitTurn: 42,                  // a stroke that is ahead of the ball waits this long before the contact, this far behind it
-  meet: 0.10, leave: 0.13,                   // s: the strings are led onto the ball before / released after the contact
-  gazeX: 0.86, gazeUp: 64, gazeDown: 40,     // how completely the eyes follow the ball
+  pace: 0.8,                                 // rhythm of the match; gravity is always real (engine/tuning.js realPace)
+  // ---- eyes: calm, the ball comes at you, not the camera at the ball
+  eye: 1.68, fov: 66, rest: 9,                // height, field of view, and how far the calm view is tilted down (keeps the hitting zone in the picture)
+  ahead: 0.30, aheadUp: -0.12, toBall: 0.25, hitX: 0.56, hitZ: 1.18,               // the eye sits this far in front of the feet during rallies / for serves and overheads; leans this far to the side of the stroke, and meets the ball this far beside / in front of the eye
+  gazeX: 0.50, gazeMax: 21,                  // share of the ball's direction the head turns to, and its limit
+  gazeUp: 58, gazeDown: 24,                  // looks up for serves and overheads, hardly down
+  headTime: 0.24,                            // s: the head follows this slowly
+  footTime: 0.10,                            // s: smoothing of the player's own running
+  // ---- racket and arms
+  scale: 1.20,                               // racket size (1 = real size)
+  drop: 0.13, behind: 0.04,                  // the shoulders sit this much lower / further back than anatomy says, so that the arms fill the picture
+  takeBack: 72,                              // own racket turned this far to the side = complete take-back
+  autoBack: 0.55,                            // share of the take-back that happens by itself when the ball comes
+  lead: 0.08,                                // how much of the player's own racket direction stays visible during the take-back
 };

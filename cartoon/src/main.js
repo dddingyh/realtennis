@@ -7,6 +7,7 @@ import { PLACEHOLDER_LOOKS, createPlaceholderCharacter } from './view/placeholde
 import { createMenu, loadSettings, saveSettings, FORMATS, STYLES } from './ui/menu.js';
 import { createHud, renderEnd, pointLabel, SHOT_NAMES } from './ui/hud.js';
 import { THEMES } from './view/real/stadium.js';
+import { realPace } from './engine/tuning.js';
 import { StubSim } from './ui/dev_stub_sim.js';
 
 const Q = new URLSearchParams(location.search);
@@ -95,7 +96,7 @@ async function startMatch(settings) {
   const st = STYLES.find((s) => s.id === settings.style);
   names = ['你', st ? '对手' : '对手'];
   const cfg = {
-    surface: settings.surface, timeScale: settings.speed, seed: (Math.random() * 1e9) | 0, format: { ...fmt },
+    surface: settings.surface, timeScale: 1, tuning: realPace(settings.speed), seed: (Math.random() * 1e9) | 0, format: { ...fmt },
     players: [{ human: true, hand: (settings.control === 'phone' && phoneState && phoneState.hand) || settings.hand, name: names[0], look: lk[0], remote: settings.control === 'phone' }, { human: false, hand: 'R', name: names[1], look: lk[1], ai: { level: settings.level, style: settings.style } }],
   };
   if (detachKb) { try { detachKb(); } catch (e) { /* ignore */ } detachKb = null; kbHandle = null; }
