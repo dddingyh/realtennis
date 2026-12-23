@@ -8,7 +8,7 @@
 // If the hand is ahead of the ball the racket waits just behind the contact, if it stops early the stroke is finished naturally.
 export const BACK = 0.27, WAIT = 0.462, HIT = 0.5, END = 0.86;
 const wrap = (a) => ((a + 180) % 360 + 360) % 360 - 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
-export const STROKE = { full: 88, fullPhone: 105, go: 260, wMin: 430, goBack: 14, before: 70, autoFrom: 1.35, autoTo: 0.35, auto: 0.82, autoKeys: 0.96, finish: 0.44, recover: 0.36, late: 45, reach: 0.60 };
+export const STROKE = { full: 88, fullPhone: 105, go: 260, wMin: 430, goBack: 14, before: 70, autoFrom: 1.35, autoTo: 0.35, auto: 0, autoKeys: 0.96, finish: 0.44, recover: 0.36, late: 45, reach: 0.60 };
 
 export class StrokeTracker {
   constructor(o = {}) { this.o = { ...STROKE, ...o }; this.state = 'ready'; this.ph = 0; this.side = 'fh'; this.back = 0; this.a = 0; this.v = 0; this.top = 0; this.t = 0; this.hist = []; this.g = 0; this.armed = true; this.hw = 1; this.rp = 0; this.kicked = null; }
@@ -26,8 +26,8 @@ export class StrokeTracker {
       if (learn) {
         // the middle is where the player holds the racket while waiting (not where the screen is): learned while it is quiet and no stroke is near
         if (this.c === undefined) this.c = az; this.since = this.state === 'ready' ? (this.since ?? 9) + dt : 0; const e = wrap(az - this.c);
-        if (this.since > 0.6 && up > 0.35 && (w ?? Math.abs(vr)) < 85 && (!plan || plan.tc > 1.0)) this.c = wrap(this.c + e * (1 - Math.exp(-dt / 0.45)));
-        let r = wrap(az - this.c); const sd = plan ? (plan.side === 'fh' ? R : -R) : 0;
+        if (this.since > 0.6 && up > 0.35 && (w ?? Math.abs(vr)) < 85 && (!plan || plan.tc > 1.0)) { this.quiet = Math.min(12, (this.quiet || 0) + dt); if (el > -35 && el < 72) { this.far = Math.abs(e) > 40 ? (this.far || 0) + dt : 0; this.c = wrap(this.c + e * (1 - Math.exp(-dt / (this.far > 0.7 ? 0.45 : 0.35 + 0.25 * this.quiet)))); } }      // fast at first, then calm: the middle must not wander with every way of standing around
+        let r = wrap(az - this.c); if (this.state === 'ready' && Number.isFinite(this.rel) && Math.abs(r) > 140 && Math.abs(wrap(r - this.rel)) < 60 && Math.abs(this.rel) < 215) r = this.rel + wrap(r - this.rel); const sd = plan ? (plan.side === 'fh' ? R : -R) : 0;
         if (this.state !== 'ready') { while (r - this.rel > 180) r -= 360; while (r - this.rel < -180) r += 360; } else if (sd > 0 && r < -105) r += 360; else if (sd < 0 && r > 105) r -= 360;      // far behind the back belongs to the side of the ball
         az = r;
       }
@@ -46,9 +46,9 @@ export class StrokeTracker {
       if (live && this.armed && up > 0.45 && (w === null || w > o.wMin) && !(learn && el > 40 && this.del > 40) && v < -o.go && this.top - a > o.goBack && (this.top > 32 || (plan && plan.tc < 0.5))) { this.state = 'forward'; this.fired = false; this.ac = clamp(this.top - o.before, -12, 80); this.from = Math.max(0.16, this.ph); this.peak = 0; this.over = 0; this.tf = 0; this.e0 = el; this.a1 = a; }
     } else if (this.state === 'forward') {
       const s = sg(this.side), a = this.a = live ? az * s : 0, v = this.v = live ? this.vr * s : 0; let k; this.tf = (this.tf || 0) + dt;
-      if (this.kicked) { this.kicked.t += dt; k = clamp(this.kicked.t / 0.13, 0, 1); k = k * k * (2 - k) * 1; } else k = clamp((this.top - a) / Math.max(20, this.top - this.ac), 0, 1);
+      if (this.kicked) { this.kicked.t += dt; k = clamp(this.kicked.t / 0.13, 0, 1); k = k * k * (2 - k) * 1; } else k = clamp((this.top - a) / Math.max(20, this.top - this.ac), 0, 1); this.kNow = k;
       const sp = this.hist.length ? this.hist[this.hist.length - 1][3] : 0; if (sp > this.peak) { this.peak = sp; this.headAt = az; }
-      if (!this.fired && live && k >= 1) { this.over += dt; if (sp < 0.96 * this.peak || this.over > 0.030) { this.fired = true; const n = this.hist.length, b = this.hist[Math.max(0, n - 6)], c = this.hist[n - 1], dz = Math.abs(c[1] - b[1]) || 1; if (plan && !plan.swing && plan.tc < o.reach) fire = { side: this.side, speed: this.peak, rise: Math.atan2(c[2] - b[2], dz) * 57.3, head: this.headAt }; this.free = !fire; } }
+      if (!this.fired && live && k >= 1) { this.over += dt; if (sp < 0.96 * this.peak || this.over > 0.030) { this.fired = true; const n = this.hist.length, b = this.hist[Math.max(0, n - 6)], c = this.hist[n - 1], dz = Math.abs(c[1] - b[1]) || 1; if (plan && !plan.swing && plan.tc < o.reach) { if (learn) this.c = wrap(this.c + clamp(0.22 * (this.headAt - sg(this.side) * 58), -9, 9)); fire = { side: this.side, speed: this.peak, rise: Math.atan2(c[2] - b[2], dz) * 57.3, head: this.headAt }; } this.free = !fire; } }
       if (plan && !plan.swing && this.fired && !this.free) this.waitT = (this.waitT || 0) + dt; else this.waitT = 0; if (this.waitT > 0.25) this.free = true;      // the engine did not take it
       const cap = plan && plan.tc > -0.40 && (plan.swing || (this.fired && !this.free) || (plan.tc < 0.45 && plan.tc > 0)) ? WAIT : HIT; const goal = Math.min(cap, lerp(this.from, HIT, k)); this.ph += clamp(goal - this.ph, 0, 9 * dt) * 1; this.ph = Math.max(this.ph, Math.min(goal, this.ph + 5 * dt));
       if (this.ph >= HIT - 1e-6 && cap === HIT && (this.fired || !live)) { this.state = 'through'; this.tt = 0; this.a0 = a; }
@@ -60,6 +60,6 @@ export class StrokeTracker {
       this.tt += dt; const a = this.a = live ? az * sg(this.side) : 0; this.v = 0; const q = !live || this.tt > 0.6 || (plan && plan.tc < 1.2) ? 1 : clamp(1 - (-a - 25) / (this.aEnd - 25), 0, 1); this.rp += clamp(q - this.rp, 0, dt / o.recover); this.ph = END + (1 - END) * sm(0, 1, this.rp);
       if (this.rp >= 1) { this.state = 'ready'; this.ph = 0; this.back = 0; this.g = 0; this.top = 0; this.armed = false; this.hw = 0; this.tr = 0; this.still = 0; this.fired = false; this.tf = 0; }
     }
-    return { side: this.side, ph: this.ph, state: this.state, swinging: this.state !== 'ready', back: this.back, fire };
+    return { side: this.side, ph: this.ph, state: this.state, swinging: this.state !== 'ready', back: this.back, fire, rel: this.rel ?? 0, k: this.kNow ?? 0 };
   }
 }

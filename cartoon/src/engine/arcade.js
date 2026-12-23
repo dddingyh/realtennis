@@ -320,7 +320,7 @@ export class ArcadeSim2 {
     const req = (o.shot === 'topspin' || o.shot === 'flat' || o.shot === 'slice' || o.shot === 'lob') ? o.shot : 'topspin';
     const win = this._win(src);
     if (!plan || plan.expired) { this._airSwing(p, req, 'noball', src === 'remote'); return true; }      // on the phone this is usually the recovery after a stroke or an early backswing: shown, but not reported as a miss
-    const t = ts - (plan.tContact - lagUsed + this._biasSim(p) * (src === 'remote' ? 1 : 0));       // ideal swing moment = natural contact - latency + the player's own rhythm
+    const t = ts - (plan.tContact - lagUsed + this._biasSim(p) * (src === 'remote' ? 1 : 0)) - (o.habitMs || 0) / 1000 * this.timeScale;       // ideal swing moment = natural contact - latency + the player's own rhythm (habitMs: how late he usually is; judged only, never moves the ball or the player)
     const kind0 = this._kindFor(plan, req), over = kind0 === 'smash' && t < win.T_PERFECT && t > -this.K.SMASH_EARLY ? this._smashAt(p, plan) : null;      // overhead: hit it as soon as it can be reached
     if (!over && src === 'remote' && t < -win.T_MISS) { plan.tooEarly = req; p.lastSwingAt = this.time; return true; }      // most likely a backswing: the character winds up; it only counts as a miss if nothing follows
     if (!over && (t < -win.T_MISS || t > win.T_MISS_LATE)) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }

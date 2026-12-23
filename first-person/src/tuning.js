@@ -6,7 +6,7 @@ export const FP = {
   ahead: 0.16, aheadUp: -0.12,               // the eye sits this far in front of the feet during rallies / for serves and overheads
   gaze: 0.72, gazeMax: 32,                   // share of the ball's direction the head turns to, and its limit
   toContact: 0.55,                           // how much the eyes already look at the place where the ball will be hit
-  turn: 40, turnAuto: 0.60,                  // the view turns with the body: angle at a complete take-back; share that an incoming ball brings by itself
+  turn: 40, turnAuto: 0.40,                  // the view turns with the body: angle at a complete take-back; share that an incoming ball brings by itself
   through: 7,                                // and this far to the other side with the follow-through
   gazeUp: 58, gazeDown: 30,                  // looks up for serves and overheads, hardly down
   headTime: 0.23,                            // s: the head follows this slowly
@@ -14,5 +14,4 @@ export const FP = {
   // ---- racket and arms
   scale: 1.20,                               // racket size (1 = real size)
   drop: 0.13, behind: 0.04,                  // the shoulders sit this much lower / further back than anatomy says, so that the arms fill the picture
-  lift: 0.45,                                // how much the tip follows the player's racket up and down
 };

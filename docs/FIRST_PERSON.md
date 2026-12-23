@@ -4,25 +4,26 @@ A page of its own: https://dddingyh.github.io/realtennis/first-person/ . It shar
 
 | file | what |
 |---|---|
-| `src/tuning.js` | every number of the feel: view, racket size, take-back, how much of the own racket direction stays visible |
-| `src/strokes.js` | stroke poses composed for the player's own eyes: forehand, two-handed backhand, slices |
+| `src/tuning.js` | every number of the feel: view, racket size, take-back |
+| `src/strokes.js` | poses for serve and overhead, and the fallback of the arm model |
 | `src/view.js` | calm eyes, arms and racket, timing of the strokes |
 | `src/racket.js` | the racket at real size (moulded frame, bumper, open throat, 16x19 woven strings, wrapped grip) |
 | `src/input.js` | phone orientation, mouse, keys -> `live()`; swings go to the engine |
 | `src/stroke.js` | where on a stroke the player is, from the heading of the own racket |
+| `src/hold.js` | hand, arm and body around the player's own racket |
 | `src/recorder.js` | the last strokes as data, for tuning with real movements |
 | `src/guide.js` | ring in the air where the ball will be met |
 
-How a stroke works (`src/stroke.js`, DOM-free): the racket is where the player's hand is, ball or no ball. Turning the phone turns the body: 0 = in front, 105 degrees = complete take-back, to the right a one-handed forehand, to the left a two-handed backhand; the view turns along (40 degrees at a complete take-back) and comes back through the contact to the other side with the follow-through. An incoming ball starts the turn to its side by itself (`auto`), the hand adds the rest.
+The racket in the picture is the player's racket (`src/hold.js`): heading, tip height and face come from the phone at every moment, waiting, taking back, swinging and finishing. No stroke animation is played for a phone. Around it, hand, arm, shoulders and eyes are placed where they belong: in front with the free hand at the throat while waiting, beside the body with a turn (forehand: the free hand lets go; backhand: two hands), over the other shoulder after the stroke. Only three things are changed: headings far behind the back are compressed (`span`), a tip that hangs down is lifted a little (`low`), and in the 0.1 s around the contact the strings are led onto the ball. Keys and mouse have no racket in the hand and use a script of the same movement.
 
-What recordings of a real player showed, and what follows from it:
-- The phone does not know where the screen is, and players wait with the tip up and to one side (-50 to -120 degrees). The middle is therefore learned from how the racket is held while waiting (`c`), never from the first heading.
-- A forehand take-back often goes over the head. There the heading flips by 180 degrees: frames with a (nearly) vertical racket carry no speed, a rising tip is no stroke, and headings far behind the back belong to the side of the ball.
-- Take-backs reach 400 to 600 deg/s, strokes 950 to 1250: a stroke needs more than `wMin`.
-- The stroke comes 75 to 215 ms after the ideal contact: rhythm offset 150 ms to start with, then learned.
-- The heading at the fastest moment scatters by about 35 degrees, so the direction of the shot reacts gently (`AimTracker span 45`).
+References for the waiting and turning position: [MIT OpenCourseWare PE.710](https://ocw.mit.edu/courses/pe-710-tennis-spring-2007/resources/forehand_page_04/) (racket in front, tilted toward the net, free hand at the neck), [USTA brochure](https://www.sausd.us/cms/lib/CA01000471/Centricity/Domain/371/Grips_Preparation_Serve_Brochure_8.5x11.pdf) (unit turn, racket stays above the hand), [Tennis Australia](https://www.tennis.com.au/wp-content/uploads/2014/11/Technical-and-Tactical-fundamentals-guidelines_low-res.pdf) (free hand starts the turn).
 
-The ball is played when the live racket comes through, not when the phone's recogniser reports it (its message is only used for serves and overheads, or when no orientation arrives). If the hand is ahead of the ball, the racket waits just behind the contact; if the hand stops, the stroke finishes by itself. Mouse and keys use the same path. The ball passes 0.8 to 0.9 m beside the body.
+What 22 recorded strokes of a real player showed (`src/stroke.js` finds the moment of the stroke in them, DOM-free):
+- The phone does not know where the screen is, and players wait with the tip up and to one side. The middle is learned from how the racket is held while waiting, quickly at first, then slowly, and corrected by the strokes.
+- A forehand take-back often goes over the head, where the heading flips by 180 degrees: such frames carry no speed, and a rising tip is no stroke.
+- Take-backs reach 400 to 600 deg/s, strokes 800 to 1500.
+- The tip is at -50 to +50 degrees while waiting, up to 80 in the take-back and -5 to -45 at the contact.
+- The stroke comes about 120 ms after the ball has visibly arrived (transmission, display, reaction). The ball must NOT be moved to meet that habit: the player follows the ball, and the lateness grew from 167 to 367 ms. So the place of the contact is fixed (`biasMs` 40, `BIAS_ADAPT` 0), the timing is judged with a learned `habitMs`, and while the arm is already swinging time slows down for at most 0.2 s (`HOLD_*`).
 
 Recorder (`src/recorder.js`): pause menu, 复制挥拍记录 / 下载文件. The last 14 balls at 30 Hz: racket heading, elevation and speed, stroke phase, view, ball and racket position relative to the eye, and the events. No personal data; nothing is sent by itself.
 
@@ -34,4 +35,4 @@ Rules: a ball on the right needs a stroke from the right, a ball on the left one
 
 Phone: the heading has no absolute reference. It starts where the phone points, settles slowly while the phone is held still, and 重置方向 on the phone sets it again. The shot goes where the swing goes.
 
-Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.
+Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `fp_hold.test.mjs`, `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.
