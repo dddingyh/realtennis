@@ -14,6 +14,9 @@ import { FP } from './tuning.js';
 import { attachFirstPerson, PhoneRacket, FP_HELP, qFrom } from './input.js';
 import { FirstPersonView } from './view.js';
 import { ContactGuide } from './guide.js';
+import { Recorder } from './recorder.js';
+import { AimTracker } from '../../cartoon/src/input/aim.js';
+import { powerFromPeak } from '../../cartoon/src/controller/arcade_gesture.js';
 
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), KEY = 'realtennis.firstperson', clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const S = { control: 'phone', surface: 'hard', light: 'night', hand: 'R', format: 'set', level: 0.35, speed: FP.pace, swingStyle: 'casual', opponent: 1, sound: true };
@@ -55,13 +58,23 @@ function menu() {
 }
 
 let isReady = false; const ready = (v) => { isReady = v; const b = $('#mStart'); if (b) { b.disabled = !v; b.textContent = v ? '开始比赛 ▶' : '正在准备球场…'; } };
+// ------------------------------------------------------------------ strokes of the live racket
+const rec = new Recorder(); let aim = new AimTracker(), shotHint = null, lastFire = null; const clock = () => performance.now() / 1000;
+/** the racket came through (stroke.js): play the ball now, without waiting for the phone's own recogniser */
+view.onFire = (f) => {
+  if (!sim || S.control !== 'phone') return null; const shot = (remote && remote.override) || (f.rise > 32 && f.speed < 1100 ? 'lob' : f.rise > 7 ? 'topspin' : f.rise < -9 ? 'slice' : 'flat'), m = { side: f.side, head: -f.head, ts: performance.now() }, dirX = aim.aim(m), power = powerFromPeak(f.speed);
+  lastFire = m; rec.event(clock(), 'fire', { side: f.side, shot, dps: Math.round(f.speed), rise: Math.round(f.rise), head: Math.round(f.head), dir: dirX === null ? null : +dirX.toFixed(2) }); sim.swing(0, { shot, power, ageMs: 45, source: 'remote', side: f.side, sure: true, dirX: dirX ?? 0 }); return shot;
+};
+/** messages of the phone's recogniser are only needed for serves and overheads, or when its orientation does not arrive */
+const accept = (m) => { const p = sim && sim.P[0].plan; return !sim || sim.phase !== 'rally' || (p && p.kind === 'smash' && !m.prep) || !racket || !racket.live(performance.now()); };
+const recText = () => rec.json({ date: new Date().toISOString().slice(0, 16), control: S.control, hand: S.hand, level: S.level, ua: navigator.userAgent.replace(/^.*?\((.*?)\).*$/, '$1').slice(0, 60) });
 // ------------------------------------------------------------------ match
 const leave = () => { if (input) { input(); input = null; } if (remote) { remote.destroy(); remote = null; } };
 async function start() {
   if (start.busy) return; start.busy = true; try { await setScene(); if (S.control === 'phone') await ensureHost(); } finally { start.busy = false; }
   leave(); const phone = S.control === 'phone', fmt = (FORMATS.find((f) => f.id === S.format) || FORMATS[1]).format, opp = LOOKS[S.opponent % LOOKS.length];
-  sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: realPace(S.speed), seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
-  if (phone) { applyRhythm(sim, 0); if (host) { remote = new RemoteAdapter(sim, 0, host, { aimMode: 'swing', style: S.swingStyle }); remote.onPose = () => {}; host.send({ t: 'mode', pose: true, game: true }); } } input = attachFirstPerson(sim, 0);      // keys and mouse always work, also as a fallback
+  sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: { ...realPace(S.speed), IDEAL_LAT: { fh: 0.90, bh: 0.78 } }, seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
+  if (phone) { applyRhythm(sim, 0); if (host) { remote = new RemoteAdapter(sim, 0, host, { aimMode: 'swing', style: S.swingStyle }); remote.onPose = () => {}; remote.accept = accept; remote.onIgnored = (m) => rec.event(clock(), 'phone', { side: m.side, shot: m.shot, prep: !!m.prep }); host.send({ t: 'mode', pose: true, game: true }); } } if (phone) { const p = sim.P[0]; p.biasOn = true; p.biasMs = 45; p.biasN = 0; p.lagInit = true; p.lagMs = 45; aim = new AimTracker(); } input = attachFirstPerson(sim, 0, { onStroke: (o) => { view.shot = o.shot === 'auto' ? 'topspin' : o.shot; view.stroke.kick(o.side); } });      // keys and mouse always work, also as a fallback
   stage.ball.showTiming = false; stage.ball.showLanding = true; stage.ball.resetTrail(); view.snap(); sfx.setSurface(S.surface); sfx.setMuted(!S.sound); hud.setNames(names); hud.clearFx(); hud.setSoundIcon(S.sound); hud.setPhone(phone ? phoneState : null); hud.setKeyHelp(FP_HELP); hud.showKeyHelp(!phone); clearTimeout(start.k); start.k = setTimeout(() => hud.showKeyHelp(false), 12000);
   lastPaused = false; endTimer = lastServe = 0; for (const x of ['#menu', '#end', '#pause']) $(x).classList.add('hidden'); $('#hud').classList.remove('hidden'); mode = 'playing'; boards(); sfx.unlock();
 }
@@ -73,14 +86,18 @@ const pop = (t, k, sub, y = 0.22) => hud.pop(t, k, stage.size.w / 2, stage.size.
 function dispatch(ev, st) {
   for (const e of ev) { stage.onEvent(e, st); switch (e.type) {
     case 'hit': sfx.hit({ ...e, type: e.serve ? 'serve' : undefined, shot: e.serve ? 'smash' : e.shot }); if (e.serve) { lastServe = e.speedKmh || 0; hud.serveSpeed(lastServe); boards(); }
-      if (e.by === 0) { view.onHit(e.pos || st.ball.pos, e.power || 0.6); const v = `${Math.round(e.speedKmh || 0)} km/h`; if (e.serve) break; if (e.mishit === 'side') pop(e.side === 'fh' ? '这球在正手边' : '这球在反手边', 'late', '勉强挡回'); else if (e.shot === 'smash') pop('高压！', 'perfect', v); else pop(e.save ? '救回来了' : e.quality > 0.8 ? '漂亮！' : SHOT_NAMES[e.req || e.shot] || '好', e.save ? 'late' : e.quality > 0.8 ? 'perfect' : 'good', v); } break;
+      if (e.by === 0) { view.onHit(e.pos || st.ball.pos, e.power || 0.6, !e.serve && e.shot !== 'smash'); if (!e.serve) { if (lastFire && e.mishit !== 'side') aim.learn(lastFire); lastFire = null; rec.event(clock(), 'hit', { side: e.side, shot: e.shot, kmh: Math.round(e.speedKmh || 0), q: +(e.quality || 0).toFixed(2), ms: Math.round(e.timingMs || 0), mis: e.mishit || undefined }); } const v = `${Math.round(e.speedKmh || 0)} km/h`; if (e.serve) break; if (e.mishit === 'side') pop(e.side === 'fh' ? '这球在正手边' : '这球在反手边', 'late', '勉强挡回'); else if (e.shot === 'smash') pop('高压！', 'perfect', v); else pop(e.save ? '救回来了' : e.quality > 0.8 ? '漂亮！' : SHOT_NAMES[e.req || e.shot] || '好', e.save ? 'late' : e.quality > 0.8 ? 'perfect' : 'good', v); } break;
     case 'swingstart': if (e.by === 0) sfx._noise(0.13, { type: 'bandpass', freq: e.shot === 'serve' ? 700 : 1150, q: 0.8, gain: 0.15, attack: 0.03, decay: 0.1 }); break;
-    case 'bounce': sfx.bounce(e); break; case 'net': sfx.net(e); sfx.ooh(); break; case 'whiff': sfx.handleEvents([e], st); if (e.by === 0) pop('挥空', 'wide'); break;
+    case 'bounce': sfx.bounce(e); break; case 'net': sfx.net(e); sfx.ooh(); break; case 'whiff': sfx.handleEvents([e], st); if (e.by === 0) { pop('挥空', 'wide'); rec.event(clock(), 'whiff', { why: e.reason }); } break;
     case 'call': { sfx.handleEvents([e], st); const t = { OUT: 'OUT', FAULT: 'FAULT', 'DOUBLE FAULT': '双误', LET: 'LET' }[e.text]; if (t) pop(t, e.text === 'LET' ? 'let' : 'call', '', 0.3); break; }
     case 'point': lastWinner = e.winner; hud.showKeyHelp(false); sfx.applause(e.winner === 0 ? 1 : 0.65); boards(); break;
     case 'score': sfx.handleEvents([e], st); if (e.setWon) hud.banner(`${names[lastWinner]} 拿下一盘`, st.match.sets.map((s) => s.join('-')).join('  '), 'set'); else if (e.gameWon) hud.banner(`${names[lastWinner]} 赢下本局`, `${st.match.games[0]} - ${st.match.games[1]}`); boards(); break;
     case 'big': if (e.kind === 'ace') { pop('ACE', 'ace', '', 0.34); } else if (e.kind === 'winner') { pop('好球!', 'big', '', 0.34); } else if (e.kind === 'match') { hud.banner('比赛结束', `${names[st.match.winner ?? lastWinner]} 获胜`, 'match'); sfx.applause(1); } break;
     case 'phase': boards(); break; default: } }
+}
+function record(st) {
+  const p = sim.P[0].plan, V = view, L = live(), s = V.st, b = st.ball.pos, e = V.eye, q = V.sweet, cm = (x) => Math.round(x * 100), D = 180 / Math.PI; if (!s) return;
+  rec.frame(clock(), sim.phase === 'rally' && p ? `${sim.rl.shots}` : null, [L && L.az !== undefined ? Math.round(L.az) : null, L && L.el !== undefined ? Math.round(L.el) : null, L && L.w != null ? Math.round(L.w) : null, s.side === 'fh' ? 1 : 2, 'rftc'.indexOf({ ready: 'r', forward: 'f', through: 't', recover: 'c' }[s.state]), Math.round(s.ph * 100), Math.round(V.yaw * D), Math.round(V.pitch * D), cm(b.x - e.x), cm(b.y - e.y), cm(e.z - b.z), p ? Math.round((p.tContact - sim.time) / sim.timeScale * 1000) : null, p ? (p.side === 'fh' ? 1 : 2) : 0, cm(q.x - e.x), cm(q.y - e.y), cm(e.z - q.z)]);
 }
 let cueKey = '', whooshed = '';
 function cue(st) {
@@ -96,7 +113,7 @@ function tick(dt) {
     if (sim.paused !== lastPaused) { lastPaused = sim.paused; if (mode === 'playing') $('#pause').classList.toggle('hidden', !sim.paused); }
     let ev = []; if (!sim.paused) { sim.step(dt); ev = sim.drainEvents(); } const st = sim.state; if (ev.length) dispatch(ev, st);
     if (remote) { if (ev.some((e) => e.type === 'hit' && e.by === 0 && !e.serve)) keepRhythm(sim, 0); try { remote.notify(ev, st); } catch (e) { /* the phone link must not stop the game */ } }
-    const d = sim.paused ? 0 : dt; stage.update(d, st, 0); if (d) view.update(d, { live: live(), me: st.players[0], opp: st.players[1], ball: st.ball, plan: sim.P[0].plan, time: sim.time, ts: sim.timeScale, serving: sim.phase === 'serving' && sim.match.server === 0 ? sim.sv.stage : null }); guide.update(d, st, 0, stage.camera); cue(st);
+    view.bias = S.control === 'phone' ? sim._biasSim(sim.P[0]) : 0; const d = sim.paused ? 0 : dt; stage.update(d, st, 0); if (d) view.update(d, { live: live(), me: st.players[0], opp: st.players[1], ball: st.ball, plan: sim.P[0].plan, time: sim.time, ts: sim.timeScale, serving: sim.phase === 'serving' && sim.match.server === 0 ? sim.sv.stage : null }); guide.update(d, st, 0, stage.camera); cue(st); if (d) record(st);
     // the ball rushes past the ear: louder and higher the faster it comes
     { const pl = sim.P[0].plan, tc = pl && !sim.paused ? pl.tContact - sim.time : 9; if (pl && tc < 0.30 && whooshed !== pl.tContact.toFixed(1)) { whooshed = pl.tContact.toFixed(1); const v = clamp((pl.inSpeed - 9) / 16, 0, 1); try { sfx._noise(0.30, { type: 'bandpass', freq: 420 + 700 * v, q: 1.2, gain: 0.05 + 0.13 * v, attack: 0.22, decay: 0.08, pan: (pl.side === 'fh') === (S.hand === 'R') ? 0.4 : -0.4 }); } catch (e) { /* sound is optional */ } } }
     if (mode === 'playing') { hud.update(st, 0); if (st.match.phase === 'match-over' && (endTimer += dt) > 3.4) { mode = 'ended'; $('#hud').classList.add('hidden'); renderEnd($('#end'), { state: st, humanIdx: 0, names, onAgain: start, onMenu: toMenu }); $('#end').classList.remove('hidden'); } }
@@ -111,8 +128,8 @@ const resize = () => stage.resize(innerWidth, innerHeight);
 
 (async () => {
   resize(); addEventListener('resize', resize); hud = createHud($('#hud')); hud.onPause = () => pause(!sim.paused); hud.onSound = () => { S.sound = !S.sound; sfx.setMuted(!S.sound); hud.setSoundIcon(S.sound); save(); };
-  $('#pResume').onclick = () => pause(false); $('#pRestart').onclick = start; $('#pMenu').onclick = toMenu; $('#pHelp').innerHTML = FP_HELP.map((h) => `<div><kbd>${h.keys}</kbd> ${h.text}</div>`).join(''); addEventListener('pointerdown', () => sfx.unlock(), { passive: true }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  $('#pResume').onclick = () => pause(false); $('#pRestart').onclick = start; $('#pMenu').onclick = toMenu; $('#pCopy').onclick = async () => { const t = recText(); if (!rec.count) { $('#pCopy').textContent = '还没有记录，先打几个来回'; return; } try { await navigator.clipboard.writeText(t); $('#pCopy').textContent = `已复制最近 ${rec.count} 拍，粘贴发给我就行`; } catch (e) { $('#pSave').click(); } }; $('#pSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([recText()], { type: 'application/json' })); a.download = 'swing-record.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }; $('#pHelp').innerHTML = FP_HELP.map((h) => `<div><kbd>${h.keys}</kbd> ${h.text}</div>`).join(''); addEventListener('pointerdown', () => sfx.unlock(), { passive: true }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   stage.idleState = { time: 0, ball: { pos: { x: 0, y: 1, z: 0 }, vel: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 }, visible: false }, players: [12.7, -12.4].map((z) => ({ pos: { x: 0, z }, vel: { x: 0, z: 0 }, y: 0, hand: 'R', zone: 'base', stamina: 1, set: 1, anim: { name: 'ready', shot: null, side: null, phase: 0, gait: 0, strideLen: 0.5, dir: { x: 0, z: 0 }, face: { x: 0, z: z > 0 ? -1 : 1 }, speed: 0, accel: 0, contact: null, reachT: 0 }, racketTip: null })) };
   mode = 'menu'; menu(); ready(false); $('#menu').classList.remove('hidden'); $('#loading').classList.add('hidden'); if (S.control === 'phone') ensureHost(); await new Promise((r) => setTimeout(r, 30)); await setScene(); await stage.warm(); ready(true); requestAnimationFrame(frame);      // menu and QR code first, the court arrives behind them
-  window.__fp = { get phoneUrl() { return host && host.controllerUrl; }, get sim() { return sim; }, get mode() { return mode; }, get input() { return input; }, get racket() { return racket; }, get remote() { return remote; }, stage, view, tick, dispatch, live, S, start }; if (Q.get('autostart') === '1') start();
+  window.__fp = { get phoneUrl() { return host && host.controllerUrl; }, get sim() { return sim; }, get mode() { return mode; }, get input() { return input; }, get racket() { return racket; }, get remote() { return remote; }, stage, view, tick, dispatch, live, S, start, rec, recText, set racket(r) { racket = r; } }; if (Q.get('autostart') === '1') start();
 })().catch((e) => { console.error(e); $('#loading').innerHTML = `<b>启动失败</b><small>${(e && e.message) || e}</small>`; });

@@ -48,9 +48,13 @@
 <link rel="modulepreload" href="src/input.js">
 <link rel="modulepreload" href="../cartoon/src/racketlab/racketmath.js">
 <link rel="modulepreload" href="src/view.js">
+<link rel="modulepreload" href="src/stroke.js">
 <link rel="modulepreload" href="src/racket.js">
 <link rel="modulepreload" href="src/strokes.js">
 <link rel="modulepreload" href="src/guide.js">
+<link rel="modulepreload" href="src/recorder.js">
+<link rel="modulepreload" href="../cartoon/src/controller/arcade_gesture.js">
+<link rel="modulepreload" href="../src/controller/gesture.js">
 <!-- /preload -->
 </head>
 <body>
@@ -63,6 +67,7 @@
 <div id="pause" class="screen hidden">
   <div class="pause-card panel"><h2>暂停</h2>
     <div class="pause-btns"><button class="big-btn" id="pResume">继续比赛</button><button class="big-btn alt" id="pRestart">重新开始</button><button class="big-btn alt" id="pMenu">返回菜单</button></div>
+    <div class="rec"><b>动作不对劲？</b> 暂停后把最近的挥拍记录发给我：手的转动、画面里的球拍和球的位置都在里面，不含姓名、位置等个人信息，只附带浏览器型号。<div><button class="pixel-link" id="pCopy">复制挥拍记录</button> <button class="pixel-link" id="pSave">下载文件</button></div></div>
     <div class="pause-help" id="pHelp"></div>
   </div>
 </div>

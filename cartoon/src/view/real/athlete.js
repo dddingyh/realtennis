@@ -27,7 +27,8 @@ export function loadBody(id) {
   if (cache.has(id)) return cache.get(id);
   const p = (async () => {
     const [res, pic] = await Promise.all([stored(`${BASE}${id}.bin.gz`), stored(`${BASE}${id}.jpg`).then((r) => r.blob()).then((b) => createImageBitmap(b, { imageOrientation: 'flipY' }))]);
-    const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n, geo = {};
+    let buf = await res.arrayBuffer(); const h = new Uint8Array(buf, 0, 2); if (h[0] === 0x1f && h[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();      // some servers unpack .gz themselves
+    const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n, geo = {};
     const un = (A, off, N, k, Out) => { const a = new A(buf, o + off, N * k), b = new Out(N * k); for (let j = 0; j < k; j++) { let v = 0; for (let i = 0; i < N; i++) { v += a[j * N + i]; b[i * k + j] = v; } } return b; };      // columns of differences -> rows of values (wraps like the encoder)
     for (const q of meta.parts) {
       const g = new THREE.BufferGeometry(), P = Float32Array.from(un(Uint16Array, q.pos, q.n, 3, Uint16Array), (x, i) => q.lo[i % 3] + x / 65535 * (q.hi[i % 3] - q.lo[i % 3])), uv = Float32Array.from(un(Uint16Array, q.uv, q.n, 2, Uint16Array), (x, i) => q.ul[i % 2] + x / 65535 * (q.uh[i % 2] - q.ul[i % 2])), nor = un(Uint8Array, q.nor, q.n, 3, Int8Array), c = un(Uint8Array, q.col, q.n, 2, Uint8Array), C = new Float32Array(q.n * 3), N4 = new Int8Array(q.n * 4);

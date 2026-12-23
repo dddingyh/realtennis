@@ -325,13 +325,13 @@ export class ArcadeSim2 {
     if (!over && src === 'remote' && t < -win.T_MISS) { plan.tooEarly = req; p.lastSwingAt = this.time; return true; }      // most likely a backswing: the character winds up; it only counts as a miss if nothing follows
     if (!over && (t < -win.T_MISS || t > win.T_MISS_LATE)) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
     // the phone thinks this was only the take-back / loop (slower than usual, or turning the other way): give the stroke a moment to follow
-    const prep = src === 'remote' && !!(o.prep || ((o.side === 'fh' || o.side === 'bh') && o.side !== plan.side && !redo));
+    const prep = src === 'remote' && !o.sure && !!(o.prep || ((o.side === 'fh' || o.side === 'bh') && o.side !== plan.side && !redo));
     // first person: the player has to choose the right side of the body himself
-    const wrong = p.sided && !over && kind0 !== 'smash' && src !== 'remote' && (o.side === 'fh' || o.side === 'bh') && o.side !== plan.side;
+    const wrong = p.sided && !over && kind0 !== 'smash' && (src !== 'remote' || o.sure) && (o.side === 'fh' || o.side === 'bh') && o.side !== plan.side;
     plan.swing = { wrong, side: o.side, ts, t: over ? Math.max(t, -win.T_PERFECT) : t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
-    const wait = src === 'remote' && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
+    const wait = src === 'remote' && !o.sure && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
     plan.tHit = plan.tContact + wait; plan.swingRt = wait || prep ? this._rt : Infinity;
     if (prep) plan.tHit = Math.max(plan.tHit, Math.min(this.time + this.K.PREP_WAIT, plan.tContact + this._biasSim(p) + 0.2));
     if (over) {
@@ -979,7 +979,7 @@ export class ArcadeSim2 {
     const rtRemain = Math.max(0, p.reactUntil - tNow);
     const fhBias = p.fhBias ?? 1, aggr = p.aggr ?? K.AGGRESSION;
     const evalSide = (c, side) => {
-      const P = { x: c.m.x, y: c.m.y, z: c.s.z };
+      const P = { x: c.m.x, y: c.m.y, z: p.sided ? c.m.z : c.s.z };      // first person: stand so that the ball is in front of the body when the stroke really arrives
       const stand = this._standFor(p, side, P, c.kind);
       const dx = stand.x - p.pos.x, dz = stand.z - p.pos.z, d = Math.hypot(dx, dz);
       const need = rtRemain + this._moveTime(p, d, dx, dz) + K.SETUP_TIME;

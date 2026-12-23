@@ -20,26 +20,28 @@ export function qFrom(az, el, roll = null) {
 
 /** Racket orientation from the phone. The heading has no absolute reference: it starts where the phone points, and slowly settles while it is held still. */
 export class PhoneRacket {
-  constructor() { this.q = null; this.fix = null; this.at = -1e9; this.last = null; }
-  recenter() { this.fix = null; }
+  constructor() { this.q = null; this.fix = null; this.at = -1e9; this.un = 0; this.h = null; this.w = 0; this.el = 0; }
+  recenter() { this.fix = null; this.h = null; this.un = 0; }
   add(m, now) {
-    const q = qnormalize(m.q), h = headingOf(q), w = Math.hypot(...(m.w || [0, 0, 0])), dt = clamp((now - this.at) / 1000, 0, 0.1); this.at = now;
+    const q0 = qnormalize(m.q), h = headingOf(q0), w = Math.hypot(...(m.w || [0, 0, 0])), dt = clamp((now - this.at) / 1000, 0, 0.1); this.at = now; this.w = w;
     if (this.fix === null && h !== null) this.fix = h;
-    if (h !== null && this.fix !== null) { const e = Math.atan2(Math.sin(h - this.fix), Math.cos(h - this.fix)); if (w < 45 && Math.abs(e) < 0.7) this.fix += e * (1 - Math.exp(-0.35 * dt)); }
-    this.q = qmul(qyaw(this.fix || 0), q);
+    if (h !== null && this.fix !== null) { const e = Math.atan2(Math.sin(h - this.fix), Math.cos(h - this.fix)); if (w < 45 && Math.abs(e) < 0.6) this.fix += e * (1 - Math.exp(-0.35 * dt)); }
+    this.q = qmul(qyaw(this.fix || 0), q0); const a = qrot(this.q, [0, 1, 0]), hz = Math.hypot(a[0], a[2]); this.el = Math.asin(clamp(a[1], -1, 1)) / D;
+    // heading without jumps; while the racket points (almost) straight up or down it has none and the last one stays
+    if (hz > 0.25) { const g = Math.atan2(a[0], -a[2]) / D; if (this.h !== null) this.un += ((g - this.h + 540) % 360) - 180; else this.un = g; this.h = g; if (w < 60 && Math.abs(this.un) > 200) this.un = g; }
   }
-  live(now) { return !this.q || now - this.at > 600 ? null : { q: this.q, axis: qrot(this.q, [0, 1, 0]) }; }
+  live(now) { return !this.q || now - this.at > 600 ? null : { q: this.q, axis: qrot(this.q, [0, 1, 0]), az: this.un, el: this.el, w: this.w }; }
 }
 
 const FLICK = 1.7, FLICK_FULL = 6.5;            // screen widths per second: slowest stroke, full power
-export function attachFirstPerson(sim, i, { onPause } = {}) {
-  const m = { x: 0.62, y: 0.62, vx: 0, vy: 0, t: 0, from: 0.62, run: 0, fired: -9, used: false }, held = new Set(), hand = () => sim.P ? sim.P[i].hand : 'R', now = () => performance.now() / 1000; let kick = null;
+export function attachFirstPerson(sim, i, { onPause, onStroke = () => {} } = {}) {
+  const m = { x: 0.62, y: 0.62, vx: 0, vy: 0, t: 0, from: 0.62, run: 0, fired: -9, used: false }, held = new Set(), hand = () => sim.P ? sim.P[i].hand : 'R', now = () => performance.now() / 1000; 
   const sideOf = (right) => (right === (hand() === 'R') ? 'fh' : 'bh'), serving = () => sim.phase === 'serving' || sim.phase === 'serve-prep';
-  const hit = (o) => sim.swing(i, { ageMs: 0, source: 'keyboard', ...o });
+  const hit = (o) => { if (o.side) onStroke(o); return sim.swing(i, { ageMs: 0, source: 'keyboard', ...o }); };
   const shot = () => (held.has('ShiftLeft') || held.has('ShiftRight') ? 'slice' : held.has('ArrowDown') || held.has('KeyS') ? 'lob' : 'topspin');
   const key = (e) => {
     if (e.type === 'keyup') { held.delete(e.code); return; } if (e.repeat) { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); return; } held.add(e.code); const c = e.code;
-    if (c === 'ArrowLeft' || c === 'KeyA' || c === 'ArrowRight' || c === 'KeyD') { const right = c === 'ArrowRight' || c === 'KeyD'; hit({ shot: shot(), power: 0.72, side: serving() ? undefined : sideOf(right) }); kick = { right, t: now() }; e.preventDefault(); }
+    if (c === 'ArrowLeft' || c === 'KeyA' || c === 'ArrowRight' || c === 'KeyD') { const right = c === 'ArrowRight' || c === 'KeyD'; hit({ shot: shot(), power: 0.72, side: serving() ? undefined : sideOf(right) }); e.preventDefault(); }
     else if (c === 'Space') { hit({ shot: 'flat', power: 0.8 }); e.preventDefault(); } else if (c === 'KeyW' || c === 'ArrowUp') { sim.toggleNet(i); e.preventDefault(); } else if (c === 'Escape' || c === 'KeyP') { if (onPause) onPause(); else sim.pause(!sim.paused); }
   };
   const move = (e) => {
@@ -53,14 +55,6 @@ export function attachFirstPerson(sim, i, { onPause } = {}) {
   const down = (e) => { if (e.pointerType !== 'touch' && serving() && !e.target.closest('button, .chip')) hit({ shot: 'flat', power: 0.8 }); };
   addEventListener('keydown', key); addEventListener('keyup', key); addEventListener('pointermove', move); addEventListener('pointerdown', down); const blur = () => held.clear(); addEventListener('blur', blur);
   const detach = () => { removeEventListener('keydown', key); removeEventListener('keyup', key); removeEventListener('pointermove', move); removeEventListener('pointerdown', down); removeEventListener('blur', blur); };
-  // keys only: a simple arm that prepares and swings by itself
-  const arm = { az: 0.35, el: 0.95, t: now() };
-  const auto = () => {
-    const t = now(), dt = Math.min(0.05, t - arm.t); arm.t = t; const P = sim.P[i], pl = P.plan, tc = pl ? (pl.tContact - sim.time) / sim.timeScale : 9, R = P.hand === 'R' ? 1 : -1; let az = 0.35 * R, el = 0.95, k = 7;
-    if (kick && t - kick.t < 0.62) { const u = t - kick.t, s = kick.right ? 1 : -1; if (u < 0.40) { az = -1.35 * s; el = 0.15 + 0.85 * clamp((u - 0.10) / 0.24, 0, 1); k = 13; } else k = 6; }
-    else if (pl && !pl.swing && tc < 1.25) { const s = (pl.side === 'fh' ? 1 : -1) * R; az = pl.kind === 'smash' ? 0.7 * R : 1.45 * s; el = pl.kind === 'smash' ? 1.25 : tc > 0.22 ? 0.72 : 0.12; k = 6; }
-    const f = 1 - Math.exp(-k * dt); arm.az += (az - arm.az) * f; arm.el += (el - arm.el) * f; return { q: qFrom(arm.az, arm.el) };
-  };
-  detach.live = () => { if (!m.used) return auto(); return { q: qFrom(clamp((m.x - 0.5) * 250, -125, 125) * D, clamp((0.36 - m.y) * 190, -30, 75) * D) }; };
+  detach.live = () => { if (!m.used) return null; const az = clamp((m.x - 0.5) * 230, -115, 115), el = clamp((0.36 - m.y) * 190, -30, 75); return { q: qFrom(az * D, el * D), az, el, w: null }; };
   detach.usesMouse = () => m.used; return detach;
 }
