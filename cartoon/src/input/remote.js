@@ -51,11 +51,12 @@ export class RemoteAdapter {
   handle(msg) {
     if (!msg || typeof msg.t !== 'string') return;
     switch (msg.t) {
-      case 'hello': { const h = msg.hand === 'L' ? 'L' : 'R'; if (h !== this.hand) this.tracker.reset(); this.hand = h; if (this.sim && typeof this.sim.setHand === 'function') this.sim.setHand(this.i, h); } this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
+      case 'hello': if (this.onPose) this._send({ t: 'mode', pose: true, game: true }); { const h = msg.hand === 'L' ? 'L' : 'R'; if (h !== this.hand) this.tracker.reset(); this.hand = h; if (this.sim && typeof this.sim.setHand === 'function') this.sim.setHand(this.i, h); } this.lastStateKey = null; this._sendState(this.sim && this.sim.state, true); break;
       case 'swing': this._swing(msg); break;
       case 'swingrej': if (this.onMotion) this.onMotion(msg, null); break;
       case 'swingpre': if (this.onMotion) this.onMotion(msg, null); if (!this.paused && this.sim && typeof this.sim.swingPre === 'function') this.sim.swingPre(this.i); break;
-      case 'btn': this._btn(msg); break;
+      case 'pose': if (this.onPose) this.onPose(msg); break;
+      case 'btn': if (msg.id === 'recenter' && this.onRecenter) this.onRecenter(); this._btn(msg); break;
       default: break;                // 'tilt' etc. are irrelevant: the character moves by itself
     }
   }

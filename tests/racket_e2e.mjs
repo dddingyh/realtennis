@@ -91,7 +91,7 @@ try {
   await lab.evaluate(() => window.__lab.host.send({ t: 'mode', pose: false }));
   check('pose off hides the phone indicator', await poll(phone, () => document.getElementById('posebar').hidden, null, 3000));
   await lab.evaluate(() => window.__lab.host.send({ t: 'state', phase: 'serving', youServe: true, tossUp: false, canServe: true, server: 0, pointText: '0-0', zone: 'base', paused: false }));
-  check('serve prompt: 抬手抛球', await poll(phone, () => /抬手抛球/.test(document.getElementById('serve-prompt').textContent) && !document.getElementById('serve-prompt').hidden, null, 3000));
+  check('serve prompt: ① 抛球', await poll(phone, () => /① 抛球/.test(document.getElementById('serve-prompt').textContent) && !document.getElementById('serve-prompt').hidden, null, 3000));
   check('lift detector armed only while the toss is accepted', await phone.evaluate(() => window.__ctl.gesture.tossArmed));
   await idle(phone); await sleep(1600);
   await phone.screenshot({ path: `${out}/08_phone_serve.png` });
@@ -100,7 +100,7 @@ try {
   check('serve: lifting the phone sends btn toss', await poll(lab, (n) => window.__lab.counters.tosses > n, tA, 4000));
   check('lift detector disarms after the toss', !(await phone.evaluate(() => window.__ctl.gesture.tossArmed)));
   await lab.evaluate(() => window.__lab.host.send({ t: 'state', phase: 'serving', youServe: true, tossUp: true, canServe: true, server: 0, pointText: '0-0', zone: 'base', paused: false }));
-  check('after the toss: 球到最高点时挥拍', await poll(phone, () => /最高点/.test(document.getElementById('serve-prompt').textContent), null, 3000));
+  check('after the toss: ② 击球', await poll(phone, () => /② 击球/.test(document.getElementById('serve-prompt').textContent), null, 3000));
   await phone.screenshot({ path: `${out}/09_phone_toss_up.png` });
   const m0 = await lab.evaluate(() => window.__lab.counters.swingMsgs);
   await idle(phone); await phone.evaluate(() => window.__ctl.swing({ shot: 'flat', side: 'fh', speed: 1.3 }));

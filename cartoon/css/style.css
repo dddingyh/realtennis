@@ -199,3 +199,10 @@ html, body { background: #0c1a2e; color: var(--ink); }
 @media (max-width: 1100px) { .two.three { grid-template-columns: 1fr 1fr; } }
 .mcol .two.three.three { grid-template-columns: 1.15fr .72fr 1.4fr !important; gap: 8px; } .mcol .two.three .segb { font-size: 13px; padding: 7px 2px; letter-spacing: -.2px; }
 @media (max-height: 760px) and (min-width: 901px) { .look-chip { width: 50px; height: 50px; } .mcol .msec { margin: 0; } }
+
+/* first person: side cue */
+#sideCue { position: absolute; bottom: 34%; opacity: 0; font-size: 30px; font-weight: 800; letter-spacing: 4px; padding: 8px 20px; border-radius: 9px; background: rgba(9,19,34,.62); transition: opacity .12s; pointer-events: none; white-space: nowrap; } #sideCue.on { opacity: 1; }
+#sideCue.right { right: 5%; border-right: 5px solid currentColor; } #sideCue.left { left: 5%; border-left: 5px solid currentColor; } #sideCue.up { left: 50%; bottom: auto; top: 20%; transform: translateX(-50%); border-top: 5px solid currentColor; }
+#sideCue.fh { color: #d9f24a; } #sideCue.bh { color: #59c8ff; } #sideCue.smash { color: #ff9b52; }
+
+#hud .chip.good, .pstat.good { background: rgba(70,201,143,.28); color: #d8f7e8; } #hud .chip.warn { background: rgba(240,164,58,.32); color: #ffe9c6; } #hud .chip.wait { background: rgba(79,155,232,.30); color: #dcecff; } #hud .chip.bad { background: rgba(230,90,90,.34); color: #ffdcdc; }

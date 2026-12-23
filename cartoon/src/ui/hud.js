@@ -36,6 +36,7 @@ export function createHud(root) {
   </div>
   <div id="stance" class="panel"><div class="zone"><span class="ico">🎾</span><b id="zoneName">底线</b></div><div class="keys" id="stanceKeys"></div></div>
   <div id="hintText"></div>
+  <div id="sideCue"></div>
   <div id="serveGuide" class="hidden"><span class="sg s1"><b>1</b>抛球</span><i></i><span class="sg s2"><b>2</b>击球</span></div>
   <div id="tmeter" class="panel">
     <div class="tm-lab"><b class="e">早</b><b class="g">准</b><b class="l">晚</b></div>

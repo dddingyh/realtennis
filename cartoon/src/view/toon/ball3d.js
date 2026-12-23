@@ -23,7 +23,7 @@ export class Ball3D extends BallView {
     const b = state.ball; if (!b || b.visible === false) { super.update(dt, state, camera, surface); this.felt.visible = this.spinG.visible = false; return; } this.felt.visible = true;
     if (b.attach && anchor) { this.off.set(anchor.x - b.pos.x, anchor.y - b.pos.y, anchor.z - b.pos.z); this.held = true; } else { if (this.held) { this.held = false; this.trailValid = 0; } this.off.multiplyScalar(Math.exp(-9 * dt)); if (this.off.lengthSq() < 1e-5) this.off.set(0, 0, 0); }
     const real = b.pos, p = this.pos.set(real.x + this.off.x, real.y + this.off.y, real.z + this.off.z); b.pos = p; super.update(dt, state, camera, surface); b.pos = real; this.pivot.visible = false;
-    const cam = camera.position, dist = Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z), r = b.attach ? 0.062 + 0.0018 * dist : 0.056 + 0.0036 * dist; this.felt.position.copy(p); const v = b.vel, sp = Math.hypot(v.x, v.y, v.z), q = this.squash;
+    const cam = camera.position, dist = Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z), r = b.attach ? 0.034 + 0.0030 * dist : 0.042 + 0.0045 * dist; this.felt.position.copy(p); const v = b.vel, sp = Math.hypot(v.x, v.y, v.z), q = this.squash;
     // stretch along the flight / squash on the bounce, applied in world space around the rotating ball
     const st = 1 + Math.min(0.3, sp * 0.006) + this.stretchT * 0.18; this.felt.scale.set(r * (1 + 0.32 * q), r * (1 - 0.42 * q), r * (1 + 0.32 * q)); void st;
     const w = b.spin || { x: 0, y: 0, z: 0 }, m = Math.hypot(w.x, w.y, w.z), vis = m > 4 ? 4 + 11 * Math.tanh(m / 230) : 0;

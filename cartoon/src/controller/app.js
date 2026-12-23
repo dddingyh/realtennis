@@ -110,15 +110,15 @@ const send = (m, o) => (client ? client.send(m, o) : false);
 function sendHello() { send({ t: 'hello', v: PROTOCOL_VERSION, hand: S.hand || 'R', ua: '', calibrated: false }); }
 
 // ---------------------------------------------------------------- host -> phone
-function setPoseMode(on) {
-  S.pose = !!on;
+function setPoseMode(on, game = false) {
+  S.pose = !!on; S.poseLab = S.pose && !game;
   $('posebar').hidden = !S.pose;
   if (S.pose) { S.wantRecenter = true; tryRecenter(); }     // streaming starts with "where the phone points now = forward"
   syncArm();
 }
 function tryRecenter() { if (gesture.recenter()) { S.wantRecenter = false; toast('方向已重置', 900); return true; } return false; }
 function onNetMessage(m) {
-  if (m.t === 'mode') setPoseMode(m.pose);
+  if (m.t === 'mode') setPoseMode(m.pose, m.game);
   else if (m.t === 'haptic') vibrate(m.pattern);
   else if (m.t === 'fb') showFeedback(m);
   else if (m.t === 'state') applyState(m);
@@ -247,7 +247,7 @@ function streamPose() {
 // toss arming: lift detection is only active while a toss would be accepted (our serve, ball not up yet) or while the lab streams
 function syncArm() {
   const serveOk = S.mode === 'play' && S.youServe && !S.tossUp && S.phase === 'serving' && !S.paused;
-  const on = (serveOk || S.pose) && performance.now() - S.tossSentAt > 1500;
+  const on = (serveOk || S.poseLab) && performance.now() - S.tossSentAt > 1500;
   if (on !== gesture.tossArmed) gesture.armToss(on);
 }
 function sendToss(how) {
@@ -265,7 +265,7 @@ function onSwing(ev) {
   S.swings++; S.lastSwing = ev;
   if (S.swings % 5 === 0) { S.ref = gesture.rec.ref; save(); }
   vibrate(12);                                  // immediate tick on detection (Android; iOS has no vibration API - silently nothing)
-  if (S.pose) send({ t: 'swingdbg', shot: ev.shot, rawShot: ev.rawShot, side: ev.side, power: ev.power, conf: ev.conf, speedDps: ev.speedDps,
+  if (S.poseLab) send({ t: 'swingdbg', shot: ev.shot, rawShot: ev.rawShot, side: ev.side, power: ev.power, conf: ev.conf, speedDps: ev.speedDps,
     rise: ev.rise, face: ev.face, emitDelayMs: ev.emitDelayMs, unsure: !!ev.unsure, ts: ev.ts + S.clockOffset, seq: ++S.dbgSeq });
   if (S.mode === 'warm') { warmSwing(ev); return; }
   if (S.mode !== 'play') return;

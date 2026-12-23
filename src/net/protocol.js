@@ -63,7 +63,7 @@ export function sanitize(m) {
         speedDps: clamp(num(m.speedDps), 0, 20000), rise: optNum(m.rise, -180, 180), face: optNum(m.face, -180, 180), emitDelayMs: optNum(m.emitDelayMs, 0, 5000),
         unsure: !!m.unsure, ts: num(m.ts), seq: num(m.seq) };
     }
-    case 'mode': return { t: 'mode', pose: !!m.pose };
+    case 'mode': return { t: 'mode', pose: !!m.pose, game: !!m.game };      // game: the first-person game wants the orientation, not the lab
     case 'ping': return { t: 'ping', id: num(m.id), ts: num(m.ts) };
     case 'pong': return { t: 'pong', id: num(m.id), ts: num(m.ts), phoneTs: m.phoneTs === undefined ? undefined : num(m.phoneTs), hostTs: m.hostTs === undefined ? undefined : num(m.hostTs) };
     case 'welcome': return { t: 'welcome', v: num(m.v, 1), player: num(m.player, 0) };

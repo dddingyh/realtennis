@@ -17,7 +17,19 @@ export class CameraRig {
   shake(a) { this.s.shake = Math.max(this.s.shake, a); }
   snap() { this.snapNext = true; }
 
+  /** First person: eyes on the ball, the view turns a little with the shoulders. char = the player's own athlete. */
+  first(dt, state, humanIdx, char) {
+    const f = this.fp || (this.fp = { yaw: 0, pitch: 0, eye: new THREE.Vector3(), v: new THREE.Vector3(), on: false }), cam = this.cam, me = state.players[humanIdx], opp = state.players[1 - humanIdx], b = state.ball, ph = state.match && state.match.phase; char.eye(f.v);
+    if (!f.on || f.eye.distanceTo(f.v) > 3) { f.eye.copy(f.v); f.on = true; f.yaw = f.pitch = 0; } const ke = 1 - Math.exp(-24 * dt); f.eye.x += (f.v.x - f.eye.x) * ke; f.eye.z += (f.v.z - f.eye.z) * ke; f.eye.y += (f.v.y - f.eye.y) * (1 - Math.exp(-9 * dt));
+    const fz = me.pos.z > 0 ? -1 : 1, watch = b && b.visible !== false && !b.attach && (b.inPlay || ph === 'serving'), T = watch ? b.pos : { x: opp.pos.x * 0.7, y: 1.1, z: opp.pos.z };
+    const dx = (T.x - f.eye.x) * -fz, dz = (T.z - f.eye.z) * fz, dy = T.y - f.eye.y, near = 1 - sstep(1.2, 5, Math.hypot(dx, dz));       // dx > 0 = to the player's right, dz > 0 = in front
+    let yaw = clamp(Math.atan2(dx, Math.max(0.55, dz)), -0.95, 0.95) * (1 - 0.30 * near), pitch = clamp(Math.atan2(dy, Math.max(0.8, Math.hypot(dx, dz))), -0.72, 0.95) * (1 - 0.10 * near); yaw -= char.turn() * 0.20;
+    const k = 1 - Math.exp(-8.5 * dt), lim = 4.2 * dt; f.yaw += clamp((yaw - f.yaw) * k, -lim, lim); f.pitch += clamp((pitch - 0.02 - f.pitch) * k, -lim, lim); this.s.shake = Math.max(0, this.s.shake - dt * 3.4); const a = this.s.shake * this.s.shake * 0.02, t = this.s.t += dt;
+    cam.position.copy(f.eye); const cp = Math.cos(f.pitch), X = Math.sin(f.yaw + Math.sin(t * 61) * a) * cp * -fz, Z = Math.cos(f.yaw) * cp * fz; this.target.set(f.eye.x + X, f.eye.y + Math.sin(f.pitch + Math.sin(t * 73) * a), f.eye.z + Z); cam.up.set(0, 1, 0); cam.lookAt(this.target); cam.rotateZ(-char.turn() * 0.035);
+    const far = sstep(9, 17, Math.hypot(dx, dz)) * (watch ? 1 : 0.6), tf = (this.aspect < 1.5 ? 70 : 62) - 8 * far; if (Math.abs(cam.fov - tf) > 0.01 || cam.near !== 0.06) { cam.fov = cam.near === 0.06 ? cam.fov + (tf - cam.fov) * (1 - Math.exp(-3 * dt)) : tf; cam.near = 0.06; cam.updateProjectionMatrix(); }
+  }
   update(dt, state, humanIdx = 0) {
+    if (this.fp && this.fp.on) { this.fp.on = false; this.snapNext = true; this.cam.near = 0.3; this.s.fov = 0; }
     const s = this.s, c = this.cfg; s.t += dt;
     let tx = 0, ty = c.y, tz = c.z, tf = c.fov, lx = 0, ly = c.lookY, lz = c.lookZ;
     if (this.mode === 'menu' || !state) {

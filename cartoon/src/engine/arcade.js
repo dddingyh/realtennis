@@ -83,7 +83,7 @@ export class ArcadeSim2 {
       lagMs: c.lagMs !== undefined ? clamp(c.lagMs, 0, 200) : (c.remote ? 90 : 0), lagInit: c.lagMs !== undefined || !!c.remote,
       biasOn: !!c.remote, biasMs: c.biasMs !== undefined ? c.biasMs : (c.remote ? this.K.BIAS0 : 0), biasN: c.biasMs !== undefined ? 12 : 0, preUntil: -9, preAt: -9, holdLeft: 0,
       plan: null, recover: { x: 0, z: facing * this.K.BASE_Z }, reactUntil: 0, splitUntil: 0,
-      sw: null, cooldown: 0, walkTo: null, hold: null, acc: { x: 0, z: 0 }, fhBias: c.fhBias ?? 1, aggr: c.aggr ?? undefined, pred: null,
+      sw: null, cooldown: 0, walkTo: null, hold: null, acc: { x: 0, z: 0 }, fhBias: c.fhBias ?? (c.sided ? 0 : 1), sided: !!c.sided, aggr: c.aggr ?? undefined, pred: null,
       reaction: this.K.HUMAN_REACTION, perceive: 0.25,
       faceAng: Math.atan2(0, -facing * 0 - facing) , gait: 0, dirv: { x: 0, z: -facing }, prevSpeed: 0, accel: 0,
       anim: mkAnim(), lastQ: 1, lastSet: 1, netThisPoint: false, approachThisPoint: false, serveAnim: null,
@@ -327,7 +327,9 @@ export class ArcadeSim2 {
     if (!over && (t < -win.T_MISS || t > win.T_MISS_LATE)) { this._airSwing(p, req, t < 0 ? 'early' : 'late'); return true; }
     // the phone thinks this was only the take-back / loop (slower than usual, or turning the other way): give the stroke a moment to follow
     const prep = src === 'remote' && !!(o.prep || ((o.side === 'fh' || o.side === 'bh') && o.side !== plan.side && !redo));
-    plan.swing = { ts, t: over ? Math.max(t, -win.T_PERFECT) : t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
+    // first person: the player has to choose the right side of the body himself
+    const wrong = p.sided && !over && kind0 !== 'smash' && src !== 'remote' && (o.side === 'fh' || o.side === 'bh') && o.side !== plan.side;
+    plan.swing = { wrong, side: o.side, ts, t: over ? Math.max(t, -win.T_PERFECT) : t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
     const wait = src === 'remote' && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
@@ -1163,6 +1165,7 @@ export class ArcadeSim2 {
     const plan = p.plan, sw = plan.swing;
     plan.resolved = true;
     if (sw.src === 'remote' && !sw.prep) this._learnBias(p, sw.t, sw.power);
+    if (p.sided && (sw.side === 'fh' || sw.side === 'bh') && sw.side !== plan.side && plan.kind !== 'smash') sw.wrong = true;
     if (sw.prep && sw.meta && sw.meta.side !== plan.side) { sw.shot = 'topspin'; if (sw.dirX !== null) sw.dirX = 0; }      // only a take-back was seen: play a plain, central ball
     // The ball is struck where it really is NOW (after an early swing was buffered, or a late / remote swing arrived);
     // only the timing t (judged at the swing's own time, ageMs compensated) is historical. No rewind of the ball => no teleport.
@@ -1220,13 +1223,14 @@ export class ArcadeSim2 {
     const fwdQ = loc.fwd + (p.biasOn ? 0.6 : 0);                                              // a phone swing always meets the ball a little deeper (transmission time): not the player's fault
     const fLate = fwdQ >= K.FWD_CLEAN ? 1 : 1 - 0.55 * clamp((K.FWD_CLEAN - fwdQ) / (K.FWD_CLEAN - K.FWD_WHIFF), 0, 1);   // contact far behind the ideal point (late swing)
     let q = clamp(fGp * fLate * (0.1 + 0.9 * setv) * fPace * fH * fS * fT * fSpin * fLow * (sw.form === null || sw.form === undefined ? 1 : lerp(K.FORM_Q[0], K.FORM_Q[1], sw.form)), 0, 1);
-    const mishit = label === 'wide' ? 'wide' : (fwdQ < K.FWD_CLEAN ? 'frame' : (reachT > 0.8 ? 'stretch' : null));
+    if (sw.wrong) q = Math.min(q, 0.12);
+    const mishit = sw.wrong ? 'side' : label === 'wide' ? 'wide' : (fwdQ < K.FWD_CLEAN ? 'frame' : (reachT > 0.8 ? 'stretch' : null));
     // ---- shot spec: type, pace, spin, depth
     const power = sw.power;
     const fOpp = -p.facing;                                   // sign of the opponent's half (z)
     let shotName = kind, params, tz, top, speed, clear, elevation, kindKey;
     // desperate save: out of normal reach, or a really bad stroke -> a slow, short, high ball the opponent can attack (instead of an error)
-    const save = kind !== 'smash' && (over > 0 || (q < K.SAVE_Q && kind !== 'volley'));
+    const save = kind !== 'smash' && (sw.wrong || over > 0 || (q < K.SAVE_Q && kind !== 'volley'));
     const sev = save ? clamp(Math.max(over > 0 ? 0.35 + 0.65 * over / K.SAVE_REACH : 0, (K.SAVE_Q - q) / K.SAVE_Q * 0.7), 0, 1) : 0;
     const isDrop = (kind === 'slice' || kind === 'volley') && power <= DROP_POWER;
     const sideF = (side === 'fh' ? K.FH_POWER : K.BH_POWER) * K.ballSpeedScale;

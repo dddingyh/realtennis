@@ -17,7 +17,7 @@ export const FORMATS = [
   { id: 'bo3', name: '三盘两胜短盘', desc: '每盘先赢4局，无占先', format: { sets: 3, gamesPerSet: 4, tiebreak: true, shortGames: true } },
 ];
 export const DEFAULTS = {
-  style: 'baseliner', level: 0.5, surface: 'hard', light: 'day', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', swingStyle: 'casual', hand: 'R', offset: 0,
+  style: 'baseliner', level: 0.5, surface: 'hard', light: 'day', view: 'tv', format: 'set', speed: 0.8, control: 'keyboard', aimMode: 'swing', swingStyle: 'casual', hand: 'R', offset: 0,
   look0: 0, look1: 1, sound: true, timing: false, landing: true, speech: false,
 };
 const KEY = 'cartoon-tennis-settings-v1';
@@ -108,6 +108,7 @@ export function createMenu(root, opts) {
   toggle('sound', '音效'); toggle('timing', '计时圈（可选）'); toggle('landing', '落点提示'); toggle('speech', '裁判报分');
 
   // ---- right column
+  seg(section(Rr, '视角'), [{ id: 'tv', name: '电视转播' }, { id: 'fp', name: '第一人称（试验）' }], 'view');
   const sCtl = section(Rr, '控制方式');
   seg(sCtl, [{ id: 'keyboard', name: '⌨ 键盘' }, { id: 'phone', name: '📱 手机体感' }], 'control');
   const phone = el('div', 'phone-panel hidden');
