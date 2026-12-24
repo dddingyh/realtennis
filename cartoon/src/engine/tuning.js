@@ -140,6 +140,7 @@ export const BOUNCE = 1;                                             // factor o
 export const SERVE_V = [104, 160], SERVE_REACT = 0, SERVE_WEAK = 0, SERVE_RISK = 0;    // km/h of a flat first serve at power 0 / 1; extra reaction time (s) against a perfect hard serve; slower serves than this are attacked; how much a hard but mistimed serve strays
 export const VOLLEY_WINDOW = 1, IDEAL_FWD_V = 0;                     // timing window of volleys against ground strokes; own stand distance for volleys (0 = as IDEAL_FWD)
 export const AI_SLICE = 1;                                           // how often the computer opponent slices
+export const AI_SERVE = 1;                                           // speed of the computer opponent's serves
 export const SERVE_PACE = 1, AI_STEADY = 1;                           // speed of serves; timing noise of the computer opponent
 export const SAVE_Z = [9.2, 6.6];                                    // depth (m from the net) of the best / worst blocked ball
 export const VOLLEY_FIRST = 0;                                       // 1 = a player at the net takes every ball he can reach out of the air, instead of letting it bounce
@@ -203,3 +204,11 @@ export function applyTuning(K, t) {
 }
 import * as MODULE_NS from './tuning.js';
 const { makeK: _a, applyTuning: _b, DEFAULTS: _c, ...MODULE } = MODULE_NS;
+/**
+ * Rhythm of the rallies by difficulty, on top of RALLY. Measured on recreational players: 0.70 strokes/s on hard courts, 0.59 on clay, that is 1.4 to 1.7 s from racket to racket;
+ * professionals about 1.2 s. Easy levels play at the rhythm of a club, only the hard ones become fast. Hard serves of the player stay hard at every level.
+ */
+export function tempo(level = 0.35) {
+  const l = Math.max(0, Math.min(1, level)), s = 0.685 + 0.38 * l, u = (l - 0.15) / 0.75;      // u: 0 at the easiest, 1 at the hardest level
+  return { ballSpeedScale: s, SERVE_PACE: (0.90 + 0.134 * u) / s, AI_SERVE: 0.80 + 0.20 * u, BOUNCE: 0.92 + 0.18 * u, spinScale: 1.05 + 0.12 * u, HIT_Y: [0.85 + 0.15 * u, 1.10 + 0.25 * u], Z_BACK: 15.2 - 0.6 * u, Z_FRONT: 13.2 - 0.4 * u, AI_STEADY: 1.22 - 0.06 * u, SERVE_REACT: 0.42 - 0.12 * u, SERVE_WEAK: 100 + 12 * u };
+}

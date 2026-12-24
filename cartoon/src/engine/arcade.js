@@ -820,7 +820,7 @@ export class ArcadeSim2 {
     const stype = o.shot === 'slice' ? 'slice' : (o.shot === 'topspin' || o.shot === 'kick') ? 'kick' : o.shot === 'flat' ? 'flat' : (first ? 'flat' : 'kick');
     const sv0 = stype === 'flat' ? (first ? lerp(p.human ? this.K.SERVE_V[0] : 104, p.human ? this.K.SERVE_V[1] : 160, power) : lerp(90, 124, power1))
       : stype === 'slice' ? (first ? lerp(96, 148, power) : lerp(84, 116, power1)) : (first ? lerp(88, 128, power) : lerp(84, 114, power1));
-    let speed = sv0 * (0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale * this.K.SERVE_PACE / KMH;
+    let speed = sv0 * (0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale * this.K.SERVE_PACE * (p.human ? 1 : this.K.AI_SERVE) / KMH;
     const top = (stype === 'flat' ? (first ? 650 : 1500) : stype === 'slice' ? -400 : 3300) * Math.PI / 30 * this.K.spinScale;
     const sideSv = (stype === 'slice' ? 1700 : stype === 'kick' ? 1250 : 0) * this.K.sideScale * (0.75 + 0.25 * power) * Math.PI / 30 * (-g.boxSign * p.facing);   // bends toward the wide side
     const q = clamp(fT * stamF * fHs, 0, 1);

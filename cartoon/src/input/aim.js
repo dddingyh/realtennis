@@ -8,8 +8,9 @@ export const AIM_SPAN = 25;        // deg from the centre that count as "all the
 const SIGMA = 11, SIGMA_RATE = 1.0, Q_C = 0.8, Q_R = 0.02;     // stroke noise (deg), prior drift (deg/s), process noise per sqrt(s)
 
 export class AimTracker {
-  constructor({ span = AIM_SPAN, feature = 'head' } = {}) { this.span = span; this.feature = feature; this.straight = false; this.reset(); }
-  reset() { this.x = [0, 0, 0]; this.P = [[1e4, 0, 0], [0, 1e4, 0], [0, 0, SIGMA_RATE ** 2]]; this.n = { fh: 0, bh: 0 }; this.t = null; this.epoch = null; }
+  /** prior: { fh, bh, sd }: headings of a straight stroke when they are known (first person: the racket points to the side when the strings look to the net) */
+  constructor({ span = AIM_SPAN, feature = 'head', prior = null } = {}) { this.prior = prior; this.span = span; this.feature = feature; this.straight = false; this.reset(); }
+  reset() { this.x = [0, 0, 0]; this.P = [[1e4, 0, 0], [0, 1e4, 0], [0, 0, SIGMA_RATE ** 2]]; this.n = { fh: 0, bh: 0 }; this.t = null; this.epoch = null; const q = this.prior; if (q) { this.x = [q.fh, q.bh, 0]; this.P = [[q.sd ** 2, 0, 0], [0, q.sd ** 2, 0], [0, 0, 0.01]]; this.n = { fh: 1, bh: 1 }; } }
   /** While true (rhythm calibration: "just swing"), every stroke counts as a straight one. */
   setStraight(v) { this.straight = !!v; }
   get ready() { return this.n.fh + this.n.bh >= 3; }

@@ -10,6 +10,7 @@ import { Hold } from './hold.js';
 import { buildRacket, RACKET } from './racket.js';
 import { FP_KEYS } from './strokes.js';
 import { FP } from './tuning.js';
+import { tossPose, TOSS } from './tosshand.js';
 
 const D = Math.PI / 180, V = THREE.Vector3, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), REACH = 1.10, UP = new THREE.Vector3(0, 1, 0);
 const LOOK = { id: 'self', body: 'm1', skin: '#dba67f', hair: '#4a3222', shirt: '#f2f4f7', trim: '#1b2a49', shorts: '#1b2a49', shoes: '#ffffff', accent: '#f2f4f7', racket: '#111111' };
@@ -22,7 +23,7 @@ function sleeve() {
 
 export class FirstPersonView {
   constructor(camera, scene) {
-    this.cam = camera; this.scene = scene; this.kit = buildRacket(); this.kit.group.scale.setScalar(FP.scale); this.arms = createCharacter(LOOK, { arms: true, keys: FP_KEYS, racket: this.kit.group, sweet: RACKET.sweet * FP.scale }); scene.add(this.arms.object3d); this.ready = this.arms.ready; this.sleeves = { R: sleeve(), L: sleeve() }; scene.add(this.sleeves.R, this.sleeves.L); this.a = new V(); this.b = new V(); this.d = new V();
+    this.cam = camera; this.scene = scene; this.kit = buildRacket(); this.kit.group.scale.setScalar(FP.scale); this.arms = createCharacter(LOOK, { arms: true, keys: FP_KEYS, racket: this.kit.group, sweet: RACKET.sweet * FP.scale }); this.free = createCharacter({ ...LOOK, id: 'toss' }, { arms: true, keys: FP_KEYS }); this.free.object3d.visible = false; scene.add(this.arms.object3d, this.free.object3d); this.serveState = null; this.ready = Promise.all([this.arms.ready, this.free.ready]); this.sleeves = { R: sleeve(), L: sleeve() }; scene.add(this.sleeves.R, this.sleeves.L); this.a = new V(); this.b = new V(); this.d = new V();
     this.eye = new V(0, FP.eye, 12.2); this.body = new V(); this.sweet = new V(); this.yaw = 0; this.pitch = -0.04; this.fresh = true; this.aspect = 16 / 9; this.grip = 0; this.gripN = 0; this.onGrip = null; this.stroke = new StrokeTracker(); this.hold = new Hold({ sweet: RACKET.sweet * FP.scale }); this.onFire = null; this.shot = 'topspin'; this.st = null; this.over = 0; this.throat = 1; this.liveW = 1; this.shake_ = 0; this.t = 0; this.hit = null; this.stringT = 9; this.C = new V(); this.debug = {}; this.q = new THREE.Quaternion();
   }
   snap() { this.fresh = true; }
@@ -36,7 +37,7 @@ export class FirstPersonView {
   /** The strings met the ball. ground: a ground stroke or volley (not a serve or smash). */
   onHit(pos, power, ground) { this.hit = { t: 0, pos: new V(pos.x, pos.y, pos.z) }; this.power = power; this.stringT = 0; if (ground) this.stroke.hit(); }
   /** hand that holds the ball before the toss (world) */
-  toss(out) { this.arms.anchor('toss', out); out.y += this.off || 0; return out; }
+  toss(out) { const s = this.serveState && this.serveState(), p = s && tossPose(s.me, s.sv, s.time, s.k); return p && p.ball ? out.set(...p.ball) : out.set(this.eye.x, 1, this.eye.z); }
 
   /** live = { q } of the input layer or null, me / opp / ball = engine state, plan = the engine's internal plan, serving = stage of the own serve or null */
   update(dt, { live, me, opp, ball, plan, time, ts, serving }) {
@@ -71,9 +72,11 @@ export class FirstPersonView {
     }
     else if (bl > 0 && this.from) { const g = this.kit.group; g.updateWorldMatrix(true, false); g.getWorldPosition(this.a); const f = this.from.H; this.a.set(E.x + f[0] - this.a.x, E.y + f[1] - this.a.y, E.z - f[2] - this.a.z).multiplyScalar(bl); this.arms.object3d.position.add(this.a); this.arms.object3d.updateMatrixWorld(true); }
     { const g = this.kit.group; g.updateWorldMatrix(true, false); const e = g.matrixWorld.elements, u = (i) => { const l = Math.hypot(e[i], e[i + 1], e[i + 2]) || 1; return [e[i] / l, e[i + 1] / l, -e[i + 2] / l]; }; this.last = { H: [e[12] - E.x, e[13] - E.y, E.z - e[14]], A: u(4), N: u(8) }; }
-    const idle = V_ && !serving ? 1 - Math.max(sm(0.1, 0.45, V_.two), sm(0.1, 0.45, V_.throat)) : 0; if (this.arms.hide) this.arms.hide.value = idle * R; const freeN = R > 0 ? 'L' : 'R';      // forehand: the free arm is not in the picture
+    // ---- the other hand tosses: its own arm, on the same path as the ball
+    const sv = this.serveState && this.serveState(), tp = sv && tossPose(sv.me, sv.sv, sv.time, sv.k), F = this.free, was = F.object3d.visible; F.object3d.visible = !!tp && tp.show > 0.01; if (F.object3d.visible) { const up = sm(1.45, 1.95, (tp.ball || tp.hand)[1]); F.cup({ ball: tp.ball || tp.hand, open: tp.open, under: TOSS.palm, k: [0.35 * R, 0.10 + 0.55 * up, -1], palm: [0.10 * R, 1, 0.12 + 0.5 * up] }, E.x - 0.05 * R, E.y - 1.74 + 0.05 * up, E.z - 0.02, me.hand, was ? dt : 0); if (F.hide) F.hide.value = -R * 1; if (F.near) F.near.value = 0.12; }
+    const alone = F.object3d.visible || an.name === 'toss' || an.name === 'serve'; const idle = alone ? 1 : V_ && !serving ? 1 - Math.max(sm(0.1, 0.45, V_.two), sm(0.1, 0.45, V_.throat)) : 0; if (this.arms.hide) this.arms.hide.value = idle * R; const freeN = R > 0 ? 'L' : 'R', bands = (c, own1, free1) => { if (c.bands) for (const n of ['R', 'L']) if (c.bands[n]) c.bands[n].visible = n === freeN ? free1 : own1; }; bands(this.arms, true, idle < 0.5); bands(F, false, true);      // forehand: the free arm is not in the picture
     for (const n of ['R', 'L']) {
-      this.sleeves[n].visible = !(n === freeN && idle > 0.5); const g = this.sleeves[n], x = n === 'R' ? 1 : -1, E = this.arms.joint(`lowerarm01.${n}`, this.a), U = this.arms.joint(`upperarm01.${n}`, this.b), S = this.d.set(this.eye.x + x * (0.20 + 0.03 * this.over), this.eye.y - 0.40 + 0.06 * this.over, this.eye.z + 0.10); U.lerp(E, 0.62); S.sub(U); const l = S.length(); g.position.copy(U); g.quaternion.setFromUnitVectors(UP, S.multiplyScalar(1 / l)); g.body.scale.y = l; }
+      const own_ = n === freeN && F.object3d.visible ? F : this.arms; this.sleeves[n].visible = own_ === F || !(n === freeN && idle > 0.5); const g = this.sleeves[n], x = n === 'R' ? 1 : -1, E = own_.joint(`lowerarm01.${n}`, this.a), U = own_.joint(`upperarm01.${n}`, this.b), S = this.d.set(this.eye.x + x * (0.20 + 0.03 * this.over), this.eye.y - 0.40 + 0.06 * this.over, this.eye.z + 0.10); if (own_ === F ? E.y > this.eye.y - 0.17 : an.name === 'toss' && !own) this.sleeves[n].visible = false; U.lerp(E, 0.62); S.sub(U); const l = S.length(); g.position.copy(U); g.quaternion.setFromUnitVectors(UP, S.multiplyScalar(1 / l)); g.body.scale.y = l; }
     // ---- strings vibrate after the hit
     this.stringT += dt; const st = this.stringT; this.kit.bed.position.z = st < 0.3 ? 0.0032 * Math.exp(-st / 0.06) * Math.sin(st * 420) : 0;
     this.kit.group.updateWorldMatrix(true, false); this.sweet.set(0, RACKET.sweet, 0).applyMatrix4(this.kit.group.matrixWorld); this.debug = { az: live?.az ?? 0, back: S.back, ph: own ? S.ph : an.phase || 0, name: own ? `${S.side} ${S.state}` : an.name };
@@ -85,7 +88,7 @@ export class FirstPersonView {
     // overhead: jump up to it
     const sm_ = plan && plan.kind === 'smash' && plan.swing ? plan : null, tj = sm_ ? ((sm_.tHit ?? sm_.tContact) - time) / ts : 9, up = sm_ ? clamp(sm_.P.y - FP.eye - 1.0, 0, 0.55) * sm(0.24, 0.02, tj) : this.hit && this.hit.pos.y > 2.4 && !serving ? clamp(this.hit.pos.y - FP.eye - 1.0, 0, 0.55) * (1 - sm(0.02, 0.34, this.hit.t)) : 0; this.jump = up;
     e.y += (FP.eye + Math.max(me.y || 0, up) - e.y) * (1 - Math.exp(-dt / (up > 0 ? 0.03 : 0.08)));
-    const T = inPlay && ball.pos.z < e.z - 0.2 ? ball.pos : { x: opp.pos.x * 0.6, y: 1.2, z: opp.pos.z }, dx = T.x - e.x, dz = Math.max(0.8, e.z - T.z), h = Math.hypot(dx, dz), high = T.y > e.y + 0.4 ? Math.atan2(T.y - e.y, h) * 0.92 : 0;
+    const tossing = serving === 'raise' ? this.toss(this.d) : null, T = tossing ? { x: tossing.x, y: tossing.y - 0.05 + 1.1 * sm(1.42, 1.95, tossing.y), z: tossing.z } : inPlay && ball.pos.z < e.z - 0.2 ? ball.pos : { x: opp.pos.x * 0.6, y: 1.2, z: opp.pos.z }, dx = T.x - e.x, dz = Math.max(0.8, e.z - T.z), h = Math.hypot(dx, dz), high = T.y > e.y + 0.4 ? Math.atan2(T.y - e.y, h) * 0.92 : 0;
     // look at the ball, more and more at the place beside the body where it will be hit
     const pl = plan && !plan.resolved && !serving && plan.kind !== 'smash' ? plan : null, R = me.hand === 'L' ? -1 : 1; let dir = Math.atan2(dx, dz); if (pl) { const w = FP.toContact * sm(1.1, 0.25, (pl.tContact - time) / ts); dir += (Math.atan2(pl.P.x - e.x, Math.max(0.8, e.z - pl.P.z)) - dir) * w; this.keep = dir; this.keepT = 0; } else if (this.hit && this.keep !== undefined) { this.keepT += dt; dir += (this.keep - dir) * (1 - sm(0.12, 0.55, this.keepT)); }
     // the view turns with the body: out to the side with the take-back, through the contact, on to the other side with the follow-through
@@ -94,7 +97,7 @@ export class FirstPersonView {
     if (pre && (!S || S.state === 'ready' || S.state === 'forward')) body = sB * Math.max(sB * body, pre); this.bt = (this.bt || 0) + (body - (this.bt || 0)) * (1 - Math.exp(-12 * dt)); body = this.bt;
     const over2 = S && S.swinging ? sm(0.52, 0.76, S.ph) * (1 - sm(0.88, 1, S.ph)) : 0, by = body * FP.turn * D * (1 - 0.5 * this.over), side_ = Math.sign(by) || 1, yaw = side_ * Math.max(side_ * by, side_ * dirY * (S && S.state !== 'ready' ? 1 - 0.7 * over2 : 1)) - sg * FP.through * D * over2, look = Math.atan2(T.y - e.y, h) * 0.42 - FP.rest * D * (1 - this.over); let pitch = high > 0.18 ? high : look; if (pl) { const d = Math.atan2(pl.P.y - e.y, Math.max(0.8, Math.hypot(pl.P.x - e.x, e.z - pl.P.z))) * 0.72, w = 0.85 * sm(0.6, 0.05, (pl.tContact - time) / ts); pitch += (Math.min(look, d) - pitch) * w; this.keepP = pitch; } else if (this.hit && this.keepP !== undefined && !this.over) pitch += (this.keepP - pitch) * (1 - sm(0.06, 0.40, this.hit.t)); pitch = clamp(pitch, -FP.gazeDown * D, FP.gazeUp * D);
     // critically damped: the head has weight, it never jerks
-    const spring = (x, v, to, tau) => { const w = 2 / tau, a = (to - x) * w * w - 2 * w * v; const nv = v + a * dt; return [x + nv * dt, nv]; }; [this.yaw, this.vy = 0] = spring(this.yaw, this.vy || 0, yaw, FP.headTime * 2); [this.pitch, this.vp = 0] = spring(this.pitch, this.vp || 0, pitch, FP.headTime * (high > 0.18 ? 1.0 : 1.8));
+    const spring = (x, v, to, tau) => { const w = 2 / tau, a = (to - x) * w * w - 2 * w * v; const nv = v + a * dt; return [x + nv * dt, nv]; }; [this.yaw, this.vy = 0] = spring(this.yaw, this.vy || 0, yaw, FP.headTime * 2); [this.pitch, this.vp = 0] = spring(this.pitch, this.vp || 0, pitch, FP.headTime * (tossing ? 0.42 : high > 0.18 ? 1.0 : 1.8));
     if (!Number.isFinite(this.yaw + this.pitch + e.x + e.y + e.z)) { console.error('first person: invalid view, reset'); this.reset(); this.yaw = 0; this.pitch = -FP.rest * D; e.set(me.pos.x, FP.eye, me.pos.z); }      // one bad number must never leave an empty picture
     this.shake_ = Math.max(0, this.shake_ - dt * 4); const c = this.cam; c.position.copy(e); c.rotation.set(this.pitch, -this.yaw, 0, 'YXZ'); const nz = clamp((9.5 - Math.abs(me.pos.z)) / 4, 0, 1); this.netW = (this.netW || 0) + (nz - (this.netW || 0)) * (1 - Math.exp(-3 * dt)); const f = (this.aspect < 1.5 ? FP.fov + 8 : FP.fov) + FP.fovNet * this.netW; if (Math.abs(c.fov - f) > 0.005 || c.near !== 0.05) { c.fov = f; c.near = 0.05; c.updateProjectionMatrix(); }
   }
