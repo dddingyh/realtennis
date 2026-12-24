@@ -362,7 +362,7 @@ export class ArcadeSim2 {
     if (plan.kind === 'smash') return 'smash';                                    // a ball overhead is smashed, whatever the swing looked like
     if (req === 'lob') return 'lob';
     if (plan.bounces === 0 && y >= 2.05 && z <= 9.8) return 'smash';
-    if (plan.bounces === 0 && z <= 7.6) return 'volley';
+    if (plan.bounces === 0 && z <= (this.K.VOLLEY_FIRST ? 9 : 7.6)) return 'volley';
     return req;
   }
 
@@ -819,7 +819,7 @@ export class ArcadeSim2 {
     const stype = o.shot === 'slice' ? 'slice' : (o.shot === 'topspin' || o.shot === 'kick') ? 'kick' : o.shot === 'flat' ? 'flat' : (first ? 'flat' : 'kick');
     const sv0 = stype === 'flat' ? (first ? lerp(104, 160, power) : lerp(90, 124, power1))
       : stype === 'slice' ? (first ? lerp(96, 148, power) : lerp(84, 116, power1)) : (first ? lerp(88, 128, power) : lerp(84, 114, power1));
-    let speed = sv0 * (0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale / KMH;
+    let speed = sv0 * (0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale * this.K.SERVE_PACE / KMH;
     const top = (stype === 'flat' ? (first ? 650 : 1500) : stype === 'slice' ? -400 : 3300) * Math.PI / 30 * this.K.spinScale;
     const sideSv = (stype === 'slice' ? 1700 : stype === 'kick' ? 1250 : 0) * this.K.sideScale * (0.75 + 0.25 * power) * Math.PI / 30 * (-g.boxSign * p.facing);   // bends toward the wide side
     const q = clamp(fT * stamF * fHs, 0, 1);
@@ -965,7 +965,7 @@ export class ArcadeSim2 {
       let kind = null, comfort = 0;
       if (nb === 0 && b0 === 0) {
         if (y >= 2.0 && y <= K.SMASH_Y && az <= 10.4) { if (noSmash) continue; kind = 'smash'; comfort = 1; }
-        else if (netMode && az <= 7.4 && y >= 0.45 && y <= 2.0) { kind = 'volley'; comfort = y >= 0.65 && y <= 2.0 ? 1 : 0.5; }
+        else if (netMode && az <= (K.VOLLEY_FIRST ? 8.8 : 7.4) && y >= (K.VOLLEY_FIRST ? 0.3 : 0.45) && y <= 2.0) { kind = 'volley'; comfort = y >= 0.65 && y <= 2.0 ? 1 : 0.5; }
       } else if (b0 === 0 ? nb === 1 : true) {
         if (!noSmash && y >= 1.95 && y <= K.SMASH_Y && az <= 10.5 && s.vy < 0) { kind = 'smash'; comfort = 0.9; }        // a high bounce comes down overhead
         else if (y >= 0.6 && y <= 1.6) { kind = 'ground'; comfort = 1; }
@@ -1028,6 +1028,10 @@ export class ArcadeSim2 {
         const d = e.d + 0.2 * Math.abs(Math.abs(c.s.z) - 4.4);
         if (e.margin >= 0.18 && d < bd) { bd = d; chosen = { c, e }; }
       }
+    }
+    if (!chosen && netMode && K.VOLLEY_FIRST) {
+      // at the net (or on the way there) the ball is not left to bounce: the first height and place where it can be met at all, a half-prepared volley is the risk of the game
+      let bs = -1e9; for (const c of cands) { if (c.kind !== 'volley') continue; const e = evalCand(c); if (e.margin < -0.06) continue; const sc = Math.min(e.margin, 0.25) * 2 - Math.max(0, 0.9 - c.m.y) - (c.comfort < 1 ? 0.2 : 0) - 0.06 * Math.abs(Math.abs(c.s.z) - 4.6); if (sc > bs) { bs = sc; chosen = { c, e }; } }
     }
     if (!chosen) {
       // intercept choice: among the reachable contact points take the most comfortable one (height 0.8-1.25 m), at the preferred
@@ -1240,7 +1244,7 @@ export class ArcadeSim2 {
     const topF = (side === 'fh' ? 1.10 : 1.0) * (reachT > 0.6 ? 0.8 : 1) * K.spinScale;
     if (save) {
       // a real blocked ball: it keeps some of the pace, travels in a moderate arc and lands short; only the worst ones pop up
-      tz = fOpp * lerp(9.2, 6.6, sev);
+      tz = fOpp * lerp(K.SAVE_Z[0], K.SAVE_Z[1], sev);
       top = 350 * RPM_; elevation = (lerp(K.SAVE_EL[0], K.SAVE_EL[1], sev * sev) + this.rng.range(-1.5, 2.5)) * Math.PI / 180;
       speed = 18; clear = 0.3; kindKey = 'lob'; shotName = sw.shot === 'slice' ? 'slice' : sw.shot === 'lob' ? 'lob' : 'topspin';
     } else if (kind === 'lob') {
@@ -1269,6 +1273,7 @@ export class ArcadeSim2 {
       speed = params.speed * (0.8 + 0.2 * q) * (isDrop ? 1 : sideF);
       if (!isDrop) speed += (kind === 'volley' ? 0.26 : 0.1) * Math.max(0, vIn - 12);
       if (p.chance && !isDrop) speed *= 1 + K.CHANCE_PACE * clamp((power - 0.45) / 0.35, 0, 1);
+      if (kind === 'volley' && !isDrop) speed *= lerp(1, K.VOLLEY_PACE, clamp((power - 0.3) / 0.4, 0, 1));
       speed *= 1 - K.SLICE_IN_V * lowSlice;
       if (sw.form !== null && sw.form !== undefined && !isDrop) { speed *= lerp(K.FORM_V[0], K.FORM_V[1], sw.form); top *= lerp(K.FORM_SPIN[0], K.FORM_SPIN[1], sw.form); }
       if (label === 'wide') speed *= 1 - 0.2 * uW;

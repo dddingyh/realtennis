@@ -8,7 +8,7 @@ import { Stage } from '../../cartoon/src/view/scene.js';
 import { createCharacter, loadBody, DEFAULT_LOOKS as LOOKS } from '../../cartoon/src/view/real/athlete.js';
 import { FORMATS } from '../../cartoon/src/ui/menu.js';
 import { createHud, renderEnd, pointLabel, SHOT_NAMES } from '../../cartoon/src/ui/hud.js';
-import { realPace } from '../../cartoon/src/engine/tuning.js';
+import { realPace, RALLY } from '../../cartoon/src/engine/tuning.js';
 import { FP } from './tuning.js';
 import { attachFirstPerson, PhoneRacket, FP_HELP, qFrom } from './input.js';
 import { FirstPersonView } from './view.js';
@@ -26,7 +26,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 loadBody('m1'); loadBody((LOOKS[S.opponent % LOOKS.length] || LOOKS[1]).body);      // start the big downloads before anything else
 // ------------------------------------------------------------------ stage
 let stage; try { stage = new Stage($('#gl')); } catch (e) { console.error(e); $('#loading').classList.add('hidden'); $('#nogl').classList.remove('hidden'); throw e; }
-const view = new FirstPersonView(stage.camera, stage.scene), guide = new ContactGuide(), sfx = new Sfx(), nobody = () => ({ object3d: new THREE.Group(), update() {}, dispose() {}, ready: Promise.resolve(), anchor: (kind, out) => view.toss(out) }); stage.scene.add(guide.group);
+const GRIP = 'fp-grip', view = new FirstPersonView(stage.camera, stage.scene), guide = new ContactGuide(), sfx = new Sfx(), nobody = () => ({ object3d: new THREE.Group(), update() {}, dispose() {}, ready: Promise.resolve(), anchor: (kind, out) => view.toss(out) }); stage.scene.add(guide.group);
 stage.rig = { set aspect(a) { view.aspect = a; }, get aspect() { return view.aspect; }, mode: '', shake: (a) => view.shake(a), snap: () => view.snap(), update() {} };      // this page moves the camera itself
 let sim = null, mode = 'loading', hud, input = null, remote = null, host = null, phoneState = null, racket = null, lastPaused = false, endTimer = 0, lastServe = 0, lastWinner = 0; const names = ['你', '对手'], tmp = { x: 0, y: 0 };
 const setScene = async () => { stage.setLight(S.light === 'night'); stage.setSurface(S.surface); stage.setCharacters((look, o) => (o.index === 0 ? nobody() : createCharacter(look)), [{ id: 'self' }, LOOKS[S.opponent % LOOKS.length]]); await Promise.all([stage.loaded(), view.ready]); };
@@ -35,7 +35,7 @@ const setScene = async () => { stage.setLight(S.light === 'night'); stage.setSur
 async function ensureHost() {
   if (host) return; try {
     host = createRemoteHost({ controllerBase: new URL('../cartoon/controller.html', location.href).href, local: Q.get('local') === '1',
-      onMessage: (m) => { if (m.t === 'hello' && (m.hand === 'L' || m.hand === 'R') && m.hand !== S.hand) { S.hand = m.hand; save(); } if (m.t === 'hello' && !remote) host.send({ t: 'mode', pose: true, game: true }); if (m.t === 'pose' && racket) racket.add(m, performance.now()); if (m.t === 'btn' && m.id === 'recenter' && racket) racket.recenter(); if (remote) remote.handle(m); },
+      onMessage: (m) => { if (m.t === 'hello' && (m.hand === 'L' || m.hand === 'R') && m.hand !== S.hand) { S.hand = m.hand; save(); } if (m.t === 'hello' && !remote) host.send({ t: 'mode', pose: true, game: true }); if (m.t === 'pose' && racket) racket.add(m, performance.now()); if (m.t === 'btn' && m.id === 'recenter' && racket) { view.calibrate(); racket.recenter(); pop('已校准', 'good'); } if (remote) remote.handle(m); },
       onStatus: (st) => { phoneState = st; if (hud) hud.setPhone(S.control === 'phone' ? st : null); showPhone(); if (st.controllerUrl && st.controllerUrl !== ensureHost.url) { ensureHost.url = st.controllerUrl; const c = $('#qr'); if (c) drawQR(c, st.controllerUrl, 4, { quiet: 2 }).catch(() => {}); } } });
     racket = new PhoneRacket();
   } catch (e) { console.warn('phone host failed', e); }
@@ -51,7 +51,7 @@ function menu() {
     <div class="rowx"><div><h3>场地</h3><div data-seg="surface"></div></div><div><h3>灯光</h3><div data-seg="light"></div></div></div><h3>难度</h3><div data-seg="level"></div><div class="rowx"><div><h3>赛制</h3><div data-seg="format"></div></div><div><h3>惯用手</h3><div data-seg="hand"></div></div></div>
     <button class="start-btn" id="mStart">开始比赛 ▶</button><div class="how" id="how"></div><div class="links"><a href="../cartoon/index.html">电视转播版 →</a></div></div>`;
   const opts = { control: [['phone', '📱 手机当球拍'], ['mouse', '🖱 鼠标 / 键盘']], surface: [['hard', '硬地'], ['clay', '红土'], ['grass', '草地']], light: [['night', '夜场'], ['day', '日场']], level: [[0.15, '休闲'], [0.35, '简单'], [0.5, '普通'], [0.7, '困难'], [0.9, '大师']], format: FORMATS.map((f) => [f.id, f.name.replace('三盘两胜短盘', '三盘短盘')]), hand: [['R', '右手'], ['L', '左手']] };
-  const how = () => { $('#phoneBox').classList.toggle('hidden', S.control !== 'phone'); $('#how').innerHTML = S.control === 'phone' ? '像握拍一样握住手机，屏幕朝向击球面。<b>侧身引拍，再转体挥出去</b>，往哪挥就打哪。球拍方向偏了，点手机上的“重置方向”。' : '<b>鼠标</b>带着球拍左右走，快速甩过去就是挥拍。也可以只用键盘：<b>→</b> 右侧击球，<b>←</b> 左侧击球，<b>Shift</b> 切削，<b>↓</b> 挑高，<b>↑</b> 上网，<b>空格</b> 发球。'; };
+  const how = () => { $('#phoneBox').classList.toggle('hidden', S.control !== 'phone'); $('#how').innerHTML = S.control === 'phone' ? '像握拍一样握住手机，<b>手机怎么转，画面里的球拍就怎么转</b>。发球：手机向上一抬抛球，再挥下去。手机上只有两个按钮：<b>上网</b>（冲到网前截击）和<b>校准</b>（像等球一样握好，按住）。' : '<b>鼠标</b>带着球拍左右走，快速甩过去就是挥拍。也可以只用键盘：<b>→</b> 右侧击球，<b>←</b> 左侧击球，<b>Shift</b> 切削，<b>↓</b> 挑高，<b>↑</b> 上网，<b>空格</b> 发球。'; };
   el.querySelectorAll('[data-seg]').forEach((box) => { const k = box.dataset.seg; box.className = 'seg'; for (const [v, n] of opts[k]) { const b = document.createElement('button'); b.type = 'button'; b.className = `segb${S[k] === v ? ' on' : ''}`; b.textContent = n; b.onclick = () => { S[k] = v; save(); box.querySelectorAll('.segb').forEach((x) => x.classList.toggle('on', x === b)); if (k === 'control') { how(); if (v === 'phone') ensureHost().then(showPhone); } if (k === 'light' || k === 'surface') setScene(); }; box.appendChild(b); } });
   $('#mStart').onclick = start; ready(isReady); how(); showPhone(); if (ensureHost.url) drawQR($('#qr'), ensureHost.url, 4, { quiet: 2 }).catch(() => {});
 }
@@ -59,6 +59,7 @@ function menu() {
 let isReady = false; const ready = (v) => { isReady = v; const b = $('#mStart'); if (b) { b.disabled = !v; b.textContent = v ? '开始比赛 ▶' : '正在准备球场…'; } };
 // ------------------------------------------------------------------ strokes of the live racket
 // habit: how late this player swings after the ball has arrived (ms). Only judged with; if the ball waited for it, the player would swing later and later
+try { const g = JSON.parse(localStorage.getItem(GRIP) || 'null'); if (g && Number.isFinite(g.a)) { view.grip = g.a; view.gripN = 2; } } catch (e) { /* private mode */ } view.onGrip = (a) => { try { localStorage.setItem(GRIP, JSON.stringify({ a: Math.round(a) })); } catch (e) { /* private mode */ } };      // how the phone lies in the hand is remembered
 const rec = new Recorder(); let aim = new AimTracker({ span: 45 }), lastFire = null, habit = 55; const clock = () => performance.now() / 1000;
 /** the racket came through (stroke.js): play the ball now, without waiting for the phone's own recogniser */
 view.onFire = (f) => {
@@ -73,7 +74,7 @@ const leave = () => { if (input) { input(); input = null; } if (remote) { remote
 async function start() { view.reset();
   if (start.busy) return; start.busy = true; try { await setScene(); if (S.control === 'phone') await ensureHost(); } finally { start.busy = false; }
   leave(); const phone = S.control === 'phone', fmt = (FORMATS.find((f) => f.id === S.format) || FORMATS[1]).format, opp = LOOKS[S.opponent % LOOKS.length];
-  sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: { ...realPace(S.speed), IDEAL_LAT: { fh: 0.90, bh: 0.78 }, IDEAL_FWD: 1.45, BIAS_ADAPT: 0, HOLD_FWD: 1.05, HOLD_MAX: 0.20 }, seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
+  sim = new ArcadeSim({ surface: S.surface, timeScale: 1, tuning: { ...realPace(S.speed), ...RALLY, IDEAL_LAT: { fh: 0.90, bh: 0.78 }, IDEAL_FWD: 1.65, BIAS_ADAPT: 0, HOLD_FWD: 1.45, HOLD_MAX: 0.22, HOLD_RATE: 0.22 }, seed: (Math.random() * 1e9) | 0, format: { ...fmt }, players: [{ human: true, hand: S.hand, name: names[0], remote: phone, sided: true }, { human: false, hand: 'R', name: names[1], look: opp, ai: { level: S.level, style: 'baseliner' } }] });
   if (phone) { if (host) { remote = new RemoteAdapter(sim, 0, host, { aimMode: 'swing', style: S.swingStyle }); remote.onPose = () => {}; remote.accept = accept; remote.onIgnored = (m) => rec.event(clock(), 'phone', { side: m.side, shot: m.shot, prep: !!m.prep }); host.send({ t: 'mode', pose: true, game: true }); } } if (phone) { const p = sim.P[0]; p.biasOn = true; p.biasMs = 40; p.biasN = 0; habit = 55; p.lagInit = true; p.lagMs = 45; aim = new AimTracker({ span: 45 }); } input = attachFirstPerson(sim, 0, { onStroke: (o) => { view.shot = o.shot === 'auto' ? 'topspin' : o.shot; view.stroke.kick(o.side); } });      // keys and mouse always work, also as a fallback
   stage.ball.showTiming = false; stage.ball.showLanding = true; stage.ball.resetTrail(); view.snap(); sfx.setSurface(S.surface); sfx.setMuted(!S.sound); hud.setNames(names); hud.clearFx(); hud.setSoundIcon(S.sound); hud.setPhone(phone ? phoneState : null); hud.setKeyHelp(FP_HELP); hud.showKeyHelp(!phone); clearTimeout(start.k); start.k = setTimeout(() => hud.showKeyHelp(false), 12000);
   lastPaused = false; endTimer = lastServe = 0; for (const x of ['#menu', '#end', '#pause']) $(x).classList.add('hidden'); $('#hud').classList.remove('hidden'); mode = 'playing'; boards(); sfx.unlock();

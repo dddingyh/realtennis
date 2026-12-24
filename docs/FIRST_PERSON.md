@@ -33,6 +33,12 @@ Physics (engine, both versions): bad strokes are blocked balls with a moderate a
 
 Rules: a ball on the right needs a stroke from the right, a ball on the left one from the left. The wrong side only blocks it back softly (`mishit: 'side'`, engine option `players[i].sided`). No automatic run-around, so about half of the balls are backhands. Overheads can be hit from any side. Footwork is automatic.
 
-Phone: the heading has no absolute reference. It starts where the phone points, settles slowly while the phone is held still, and 重置方向 on the phone sets it again. The shot goes where the swing goes.
+Phone (`cartoon/controller.html`, class `racket`, switched on by `{t:'mode', game:true}`): the screen is a racket with two buttons on the grip, 上网 and 校准 (held for 0.45 s, so that the palm cannot do it). The toss needs no button: lift the phone. The heading has no absolute reference, see above; 校准 sets the middle and the grip.
 
-Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `fp_hold.test.mjs`, `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.
+How the phone lies in the hand is different for everybody (the recorded player holds it turned by 90 degrees around the handle). At the contact the strings look to the net, so every stroke tells the angle: `view.grip`, learned from the first two strokes, then slowly, kept in the browser.
+
+The arm (`Arm.follow` in `cartoon/src/view/real/arm.js`): in first person the arm follows the racket and never the other way round. The searching solver of the broadcast players (`solve`) had no answer for the waiting position and jumped between two, 60 cm per frame at rest. Still pictures do not show this: `tests/fp_racket_e2e.mjs` measures it.
+
+Rallies (`RALLY` in `engine/tuning.js`, only this page): ball 1.10 instead of 0.89, legs 4.8 m/s instead of 3.7, and above all `PRESSURE_REACT` 0.15 instead of 0.75 s: after a good shot of the opponent the player used to stand still that long, which made 4 to 5 % of all balls unreachable (now below 2 %). Blocked balls land deeper (`SAVE_Z`). `VOLLEY_FIRST`: a player at the net takes every ball he can reach out of the air; firm volleys are faster, half-prepared ones miss more.
+
+Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `fp_hold.test.mjs`, `rally.test.mjs`, `fp_racket_e2e.mjs` (quiet racket, phone screen), `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.

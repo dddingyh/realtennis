@@ -195,3 +195,16 @@ input[type=range] { width: 100%; accent-color: var(--orange); height: 28px; }
 .serve-prompt.up.hit { animation: none; background: #ffe56b; }
 .serve-prompt.hit-now { background: #8ff0a8; }
 .serve-prompt.pressed { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+
+/* ---- the phone is the racket (first person) ---- */
+body.racket.playing #statusbar { display: none; } body.racket.playing { background: radial-gradient(120% 70% at 50% 26%, #1f5fb8 0, #143f80 55%, #0b1f3f 100%); } body.racket.playing #app { max-width: none; } body.racket .landscape { display: none !important; }
+.rk { position: absolute; inset: 0; z-index: 6; overflow: hidden; touch-action: none; color: #fff; }
+.rk-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rk-info { position: absolute; left: 14%; right: 14%; top: 9%; height: 38%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; text-shadow: 0 2px 8px #0008; }
+.rk-conn { display: flex; align-items: center; gap: 7px; font-size: 13px; opacity: .85; padding: 6px 10px; } .rk-conn i { width: 9px; height: 9px; border-radius: 50%; background: #ffb020; } body.connected .rk-conn i { background: #4ade80; } body:not(.connected) .rk-conn span { font-size: 0; } body:not(.connected) .rk-conn span::after { content: '正在连接…'; font-size: 13px; }
+.rk-srv { font-size: 17px; font-weight: 700; opacity: .9; } .rk-srv.you { color: #d9f24a; opacity: 1; } .rk-pt { font-size: 46px; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; } .rk-msg { min-height: 62px; font-size: 25px; font-weight: 900; line-height: 1.2; } .rk-msg.up { color: #ffd05a; } .rk-msg.go, .rk-msg.t-perfect { color: #8ff0a8; } .rk-msg.bad, .rk-msg.t-whiff { color: #ff9a9a; }
+.rk button { position: absolute; left: 50%; transform: translateX(-50%); appearance: none; font-family: inherit; touch-action: none; cursor: pointer; }
+.rk-net { top: 72%; width: 138px; height: 138px; border-radius: 50%; border: 5px solid #11161f; background: radial-gradient(circle at 38% 30%, #f1ff8a, #d9f24a 60%, #b7d12a); color: #14202c; font-size: 30px; box-shadow: 0 8px 18px #0007, inset 0 -6px 0 #0002; }
+.rk-net.pressed { transform: translateX(-50%) scale(.94) !important; } .rk-net[data-zone="net"], .rk-net[data-zone="toBase"] { background: radial-gradient(circle at 38% 30%, #b9e2ff, #59b4ff 60%, #2d8be0); } .rk-net[data-zone="toNet"], .rk-net[data-zone="toBase"] { animation: rkpulse .7s infinite alternate; font-size: 24px; } @keyframes rkpulse { to { filter: brightness(1.18); } }
+.rk-cal { top: 60.5%; min-width: 150px; padding: 9px 14px; border-radius: 16px; border: 2px solid #ffffff55; background: #14202ce6; color: #fff; } .rk-cal b { display: block; font-size: 18px; } .rk-cal small { font-size: 11px; opacity: .8; white-space: nowrap; } .rk-cal.pressed { background: #2f9e44; transition: background .45s; }
+body.racket #s-play > :not(.rk):not(.overlay) { visibility: hidden !important; } body.racket #s-play { overflow: visible; } body.racket #s-play .rk { inset: 0; } body.racket .overlay { z-index: 9; }

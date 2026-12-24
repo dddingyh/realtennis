@@ -29,7 +29,7 @@ export class AIBrain {
   configure(sim) {
     const L = this.level, p = sim.P[this.i];
     const pace = sim.K.PACE || 1;                                      // real gravity (tuning.realPace): human time stays human time
-    this.sigmaT = AI_TUNE.sigmaMin + AI_TUNE.sigmaRange * Math.pow(1 - L, AI_TUNE.sigmaExp); this.sigmaT /= pace;
+    this.sigmaT = AI_TUNE.sigmaMin + AI_TUNE.sigmaRange * Math.pow(1 - L, AI_TUNE.sigmaExp); this.sigmaT *= sim.K.AI_STEADY / pace;
     this.tactic = lerp(AI_TUNE.tacticLo, AI_TUNE.tacticHi, L);
     this.aimMax = lerp(AI_TUNE.aimLo, AI_TUNE.aimHi, L) * this.S.aimMax;
     this.powNoise = lerp(0.15, 0.05, L);

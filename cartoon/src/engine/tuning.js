@@ -135,6 +135,10 @@ export const HOLD_RATE = 0.3, HOLD_MAX = 0.17, HOLD_FWD = 0.75;     // speed fac
 export const SAVE_REACH = 0.65, SAVE_Q = 0.28, SAVE_DASH = 1.1;      // extra reach (m), quality below which a stroke becomes a save, last-moment sprint
 export const SAVE_EL = [15, 30];                                     // launch angle (deg) of the best / worst blocked ball
 export const FLOAT_Y = 2.9, FLOAT_V = 16;                            // a ball that rises higher and travels slower than this (m, m/s) is attacked by running up to it
+export const SERVE_PACE = 1, AI_STEADY = 1;                           // speed of serves; timing noise of the computer opponent
+export const SAVE_Z = [9.2, 6.6];                                    // depth (m from the net) of the best / worst blocked ball
+export const VOLLEY_FIRST = 0;                                       // 1 = a player at the net takes every ball he can reach out of the air, instead of letting it bounce
+export const VOLLEY_PACE = 1;                                        // pace of volleys (firm ones profit most)
 export const SAVE_STAGGER = 1.1;                                   // s off balance after the worst save (cannot recover yet): the open court is the price
 export const CHANCE_PACE = 0.12;                                    // extra pace when a weak ball is attacked with a firm swing
 // -- risk for humans: the assist keeps ordinary balls in, but hitting very hard while not set up is a gamble
@@ -167,6 +171,12 @@ export function realPace(p = 0.8) {
   for (const k of ['HUMAN_REACTION', 'SETTLE', 'T_FULL', 'T_FULL_EARLY', 'T_FULL_LATE', 'T_MISS', 'T_MISS_LATE', 'T_PERFECT', 'T_FULL_PHONE', 'LOCK_TIME', 'BACK_T', 'BACK_WAIT', 'PREP_WAIT', 'PRESSURE_REACT', 'SAVE_STAGGER', 'SMASH_EARLY']) len(k);
   return o;
 }
+/** Competitive rallies: faster ball, legs that get there, desperate saves instead of balls nobody can reach, volleys at the net. On top of realPace. */
+export const RALLY = {
+  ballSpeedScale: 1.10, SERVE_PACE: 0.94, VMAX: 4.8, ACC: 9, DEC: 13, JERK: 110, RUSH_VMAX: 6.2, RUSH_ACC: 13, RECOVER_SPEED: 0.85, BACKRUN: 0.70, NET_LATERAL: 0.75,
+  HUMAN_REACTION: 0.13, PRESSURE_REACT: 0.15,      // was 0.75 s of standing still after a good shot of the opponent: most "impossible" balls were this
+  REACH: { fh: 1.40, bh: 1.28 }, LUNGE: 0.45, SAVE_REACH: 1.05, SAVE_DASH: 1.5, SAVE_Z: [10.2, 7.8], VOLLEY_FIRST: 1, VOLLEY_PACE: 1.12, VOLLEY_SCATTER: 2.3, AI_STEADY: 0.95,
+};
 /** Merge `t` into K (nested objects are merged one level deep). Unknown keys are accepted (the lab may add its own). */
 export function applyTuning(K, t) {
   for (const [k, v] of Object.entries(t || {})) {

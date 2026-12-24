@@ -41,6 +41,21 @@ export class Arm {
     return c;
   }
   /**
+   * First person: the racket is given by the player's hand and must not be argued with. No search, no limits that could make it jump: a continuous function of its input
+   * (elbow toward the pole, fist around the handle in line with the forearm), so a quiet hand gives a quiet arm. Same result as solve().
+   */
+  follow(S, T, axis, pole, cq, dt = 1 / 60) {
+    const s = this.side, A = axis && nrm(axis), q = { S, T, axis: A, pole: nrm(pole), cq, palmTo: null, palmW: 0, fd: this.fd || nrm(sub(T, S)) }, o = {}; this.dir = null; this.psi = 0;
+    for (let i = 0; i < 4; i++) {
+      let kp = null; if (A) { kp = perp(q.fd, A); const l = Math.hypot(...kp); if (l < 0.35) { const p = perp(this.kp || [0, -1, 0.3], A); kp = mad(kp, nrm(p), 0.35 - l); } kp = nrm(Math.hypot(...kp) < 1e-3 ? perp([0, -1, 0.3], A) : kp); }
+      this._eval(q, 0, kp, o); this.kpNext = kp; if (Math.hypot(...sub(o.f, q.fd)) < 1e-5) break; q.fd = o.f;
+    }
+    this.fd = o.f; if (A) { const m = 1 - Math.exp(-30 * dt); this.kp = this.kp ? nrm(this.kp.map((x, i) => lerp(x, this.kpNext[i], m))) : this.kpNext; }
+    const near = (v, last, r, lim) => { if (last === undefined) return clamp(v, -lim, lim); const d = wrap(v - last); return clamp(last + clamp(d, -r * dt, r * dt), -lim, lim); };
+    o.tu = this.tu = near(o.tu, this.tu, 25, 1.75); o.tf = this.tf = A ? near(o.tf, this.tf, 30, 2.2) : near(this.tf0, this.tf, 12, 2.2); if (!A) { const pn = rot([s * o.n[0], s * o.n[1], s * o.n[2]], o.f, o.tf); o.k = o.f; o.pn = nrm(perp(pn, o.k)); }
+    let c = cross(o.pn, o.k); o.across = [s * c[0], s * c[1], s * c[2]]; if (A && dot(o.across, A) < 0) { o.pn = o.pn.map((x) => -x); o.across = o.across.map((x) => -x); } o.A = A || o.across; o.off = 0; o.bend = null; this.bend = null; return o;
+  }
+  /**
    * S shoulder, T grip centre (or hand centre), axis racket direction or null, pole natural elbow direction, cq chest basis [x,y,z], palmTo / palmW preferred palm direction,
    * exact 0..1: how strictly the racket direction must be kept (1 at contact; elsewhere the joint limits win and the racket gives way).
    * Result: E, W, u, f, n (elbow, wrist, directions, hinge), k / across / pn (hand frame), A (racket direction the hand really holds), tu, tf, wb (joint angles).

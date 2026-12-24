@@ -111,7 +111,7 @@ function sendHello() { send({ t: 'hello', v: PROTOCOL_VERSION, hand: S.hand || '
 
 // ---------------------------------------------------------------- host -> phone
 function setPoseMode(on, game = false) {
-  S.pose = !!on; S.poseLab = S.pose && !game;
+  S.pose = !!on; S.poseLab = S.pose && !game; S.racket = S.pose && !!game; renderRacket();
   $('posebar').hidden = !S.pose;
   if (S.pose) { S.wantRecenter = true; tryRecenter(); }     // streaming starts with "where the phone points now = forward"
   syncArm();
@@ -132,6 +132,7 @@ const ZONE_UI = {
 function renderZone() {
   const z = S.zoneGuess || S.zone;
   const btn = $('btn-net'), ui = ZONE_UI[z] || ZONE_UI.base;
+  const rk = $('rk-net'); rk.dataset.zone = z; rk.firstElementChild.textContent = z === 'toNet' ? '上网中' : z === 'toBase' ? '回防中' : ui[0];
   btn.dataset.zone = z; $('net-title').textContent = ui[0]; $('net-sub').textContent = ui[1]; $('net-arrow').setAttribute('d', ui[2]);
 }
 function applyState(m) {
@@ -151,10 +152,25 @@ function applyState(m) {
     sp.className = 'serve-prompt' + (m.tossUp ? ' hit-now' : ' up');
     sp.innerHTML = m.tossUp ? '② 击球！<small>球落到头顶时，像扣杀一样挥下去</small>' : '① 抛球<small>手机向上一抬（或点这里），抛完再准备击球</small>';
   }
+  $('rk-srv').textContent = srv.textContent; $('rk-pt').textContent = m.pointText || '—'; $('rk-srv').className = 'rk-srv' + (m.youServe ? ' you' : '');
+  if (serving) rkMsg(m.tossUp ? '挥下去！' : '手机向上一抬，抛球', m.tossUp ? 'go' : 'up', 0); else if (prep) rkMsg('准备发球', '', 0); else if (S.rkHold) rkMsg('', '', 0);
   syncArm();
   if (m.paused !== S.paused) { S.paused = m.paused; renderPause(); }
 }
 function renderPause() { $('pause-overlay').hidden = !S.paused; $('btn-pause').textContent = S.paused ? '▶' : '⏸'; }
+
+// ---------------------------------------------------------------- the phone is the racket (first person): strings, grip, two buttons
+function renderRacket() { document.body.classList.toggle('racket', !!S.racket); $('rk').hidden = !S.racket; }
+/** text on the strings; ms = 0: stays until the next state */
+function rkMsg(text, cls = '', ms = 1600) { const e = $('rk-msg'); if (!ms && S.rkBusy && performance.now() < S.rkBusy && !text) return; clearTimeout(S.rkTimer); e.textContent = text; e.className = 'rk-msg ' + cls; S.rkHold = !ms; S.rkBusy = ms ? performance.now() + ms : 0; if (ms) S.rkTimer = setTimeout(() => { e.textContent = ''; }, ms); }
+function bindRacket(toggleNet) {
+  const net = $('rk-net'), cal = $('rk-cal'); let timer = null;
+  net.addEventListener('pointerdown', (e) => { net.classList.add('pressed'); toggleNet(e); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) net.addEventListener(k, () => net.classList.remove('pressed'));
+  // held, not tapped: the palm must not calibrate in the middle of a rally
+  const stop = () => { clearTimeout(timer); cal.classList.remove('pressed'); };
+  cal.addEventListener('pointerdown', (e) => { e.preventDefault(); cal.classList.add('pressed'); clearTimeout(timer); timer = setTimeout(() => { stop(); const ok = send({ t: 'btn', id: 'recenter' }); vibrate(30); snd.good(); rkMsg(ok ? '已校准' : '还没连上游戏', ok ? 'go' : 'bad'); }, 450); });
+  for (const k of ['pointerup', 'pointercancel', 'pointerleave']) cal.addEventListener(k, stop); $('rk-conn').addEventListener('click', () => $('btn-settings').click());
+}
 
 const WHIFF_WHY = { early: '挥早了，球还没到', late: '挥晚了，球已经过去', noball: '现在没有球可打', reach: '没够着球', toss: '没接到抛起的球', serve: '发球挥空了' };
 const TIMING = {
@@ -184,6 +200,7 @@ function showFeedback(m) {
   $('fb-ms').textContent = line;
   const n = m.timing === 'whiff' ? 0 : Math.max(1, Math.round(m.quality * 5));
   $('fb-stars').innerHTML = [0, 1, 2, 3, 4].map((i) => (i < n ? '<b>★</b>' : '<i>★</i>')).join('');
+  if (S.racket) rkMsg(m.timing === 'whiff' ? line : `${word}${m.timing === 'perfect' ? '' : ` ${ms} ms`}`, cls);
   void card.offsetWidth; card.classList.add('flash');
   if (m.timing === 'perfect') snd.good(); else if (m.timing === 'whiff' || m.timing === 'wide') snd.bad(); else snd.ok();
   if (m.timing === 'early' || m.timing === 'late' || m.timing === 'perfect') { S.timings.push(m.timingMs); if (S.timings.length > 12) S.timings.shift(); }
@@ -356,6 +373,7 @@ function bindPlay() {
     if (!ok && !S.demo) { net.classList.remove('nudge'); void net.offsetWidth; net.classList.add('nudge'); toast('未连接到游戏'); }
     vibrate(18); snd.net();
   };
+  bindRacket(toggleNet);
   net.addEventListener('pointerdown', (e) => { net.classList.add('pressed'); toggleNet(e); });
   const rel = () => net.classList.remove('pressed');
   net.addEventListener('pointerup', rel); net.addEventListener('pointercancel', rel); net.addEventListener('pointerleave', rel);
