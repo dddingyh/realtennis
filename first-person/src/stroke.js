@@ -12,12 +12,14 @@ export const STROKE = { full: 88, fullPhone: 105, go: 260, wMin: 430, goBack: 14
 
 export class StrokeTracker {
   constructor(o = {}) { this.o = { ...STROKE, ...o }; this.state = 'ready'; this.ph = 0; this.side = 'fh'; this.back = 0; this.a = 0; this.v = 0; this.top = 0; this.t = 0; this.hist = []; this.g = 0; this.armed = true; this.hw = 1; this.rp = 0; this.kicked = null; }
+  /** Heading of the last 0.1 s, weighted with the speed: the heading of one moment scatters by 31 to 38 deg from stroke to stroke, this by 25. */
+  _head() { let a = 0, w = 0; for (const [t, az, el, v] of this.hist) if (t > this.t - 0.105) { const q = v * v * Math.max(0.02, Math.cos(el / 57.3)); a += az * q; w += q; } return w > 0 ? a / w : this.headAt; }
   /** Keys and mouse: the stroke is played for the player. */
   kick(side) { this.side = side; this.kicked = { t: 0 }; this.state = 'forward'; this.top = Math.max(this.top, 80); this.from = Math.max(this.ph, 0.18); this.fired = true; this.ac = 10; this.peak = 0; }
   /** The engine says: strings and ball have met. */
   hit() { if (this.state !== 'forward') { this.state = 'forward'; this.fired = true; this.ac = this.a; } this.ph = HIT; this.state = 'through'; this.tt = -1e-9; this.a0 = null; }
   /** az heading (deg) or null, el elevation (deg), w angular speed of the racket (deg/s) or null, R = +1 right-hander, plan { side, tc (s to the contact), swing } or null */
-  update(dt, { az, el = 0, w = null, R = 1, plan = null, learn = false }) {
+  update(dt, { az, el = 0, w = null, R = 1, plan = null, learn = false, still = false }) {
     const o = this.o; if (!Number.isFinite(az)) az = null; if (!Number.isFinite(el)) el = 0; if (!Number.isFinite(w)) w = null; this.t += dt; const live = az !== null, up = Math.cos(el / 57.3);
     if (live) {
       // a racket that points (almost) straight up has no heading, and passing overhead turns the heading by 180 deg: such frames carry no speed
@@ -26,7 +28,7 @@ export class StrokeTracker {
       if (learn) {
         // the middle is where the player holds the racket while waiting (not where the screen is): learned while it is quiet and no stroke is near
         if (this.c === undefined) this.c = az; this.since = this.state === 'ready' ? (this.since ?? 9) + dt : 0; const e = wrap(az - this.c);
-        if (this.since > 0.6 && up > 0.35 && (w ?? Math.abs(vr)) < 85 && (!plan || plan.tc > 1.0)) { this.quiet = Math.min(12, (this.quiet || 0) + dt); if (el > -35 && el < 72) { this.far = Math.abs(e) > 40 ? (this.far || 0) + dt : 0; this.c = wrap(this.c + e * (1 - Math.exp(-dt / (this.far > 0.7 ? 0.45 : 0.35 + 0.25 * this.quiet)))); } }      // fast at first, then calm: the middle must not wander with every way of standing around
+        if (!still && this.since > 0.6 && up > 0.35 && (w ?? Math.abs(vr)) < 85 && (!plan || plan.tc > 1.0)) { this.quiet = Math.min(12, (this.quiet || 0) + dt); if (el > -35 && el < 72) { this.far = Math.abs(e) > 40 ? (this.far || 0) + dt : 0; this.c = wrap(this.c + e * (1 - Math.exp(-dt / (this.far > 0.7 ? 0.45 : 0.35 + 0.25 * this.quiet)))); } }      // fast at first, then calm: the middle must not wander with every way of standing around
         let r = wrap(az - this.c); if (this.state === 'ready' && Number.isFinite(this.rel) && Math.abs(r) > 140 && Math.abs(wrap(r - this.rel)) < 60 && Math.abs(this.rel) < 215) r = this.rel + wrap(r - this.rel); const sd = plan ? (plan.side === 'fh' ? R : -R) : 0;
         if (this.state !== 'ready') { while (r - this.rel > 180) r -= 360; while (r - this.rel < -180) r += 360; } else if (sd > 0 && r < -105) r += 360; else if (sd < 0 && r > 105) r -= 360;      // far behind the back belongs to the side of the ball
         az = r;
@@ -48,7 +50,7 @@ export class StrokeTracker {
       const s = sg(this.side), a = this.a = live ? az * s : 0, v = this.v = live ? this.vr * s : 0; let k; this.tf = (this.tf || 0) + dt;
       if (this.kicked) { this.kicked.t += dt; k = clamp(this.kicked.t / 0.13, 0, 1); k = k * k * (2 - k) * 1; } else k = clamp((this.top - a) / Math.max(20, this.top - this.ac), 0, 1); this.kNow = k;
       const sp = this.hist.length ? this.hist[this.hist.length - 1][3] : 0; if (sp > this.peak) { this.peak = sp; this.headAt = az; }
-      if (!this.fired && live && k >= 1) { this.over += dt; if (sp < 0.96 * this.peak || this.over > 0.030) { this.fired = true; const n = this.hist.length, b = this.hist[Math.max(0, n - 6)], c = this.hist[n - 1], dz = Math.abs(c[1] - b[1]) || 1; if (plan && !plan.swing && plan.tc < o.reach) { if (learn) this.c = wrap(this.c + clamp(0.22 * (this.headAt - sg(this.side) * 58), -9, 9)); fire = { side: this.side, speed: this.peak, rise: Math.atan2(c[2] - b[2], dz) * 57.3, head: this.headAt }; } this.free = !fire; } }
+      if (!this.fired && live && k >= 1) { this.over += dt; if (sp < 0.96 * this.peak || this.over > 0.030) { this.fired = true; const n = this.hist.length, b = this.hist[Math.max(0, n - 6)], c = this.hist[n - 1], dz = Math.abs(c[1] - b[1]) || 1; if (plan && !plan.swing && plan.tc < o.reach) { if (learn) this.c = wrap(this.c + clamp(0.22 * (this.headAt - sg(this.side) * 58), -9, 9)); fire = { side: this.side, speed: this.peak, rise: Math.atan2(c[2] - b[2], dz) * 57.3, head: this._head() }; } this.free = !fire; } }
       if (plan && !plan.swing && this.fired && !this.free) this.waitT = (this.waitT || 0) + dt; else this.waitT = 0; if (this.waitT > 0.25) this.free = true;      // the engine did not take it
       const cap = plan && plan.tc > -0.40 && (plan.swing || (this.fired && !this.free) || (plan.tc < 0.45 && plan.tc > 0)) ? WAIT : HIT; const goal = Math.min(cap, lerp(this.from, HIT, k)); this.ph += clamp(goal - this.ph, 0, 9 * dt) * 1; this.ph = Math.max(this.ph, Math.min(goal, this.ph + 5 * dt));
       if (this.ph >= HIT - 1e-6 && cap === HIT && (this.fired || !live)) { this.state = 'through'; this.tt = 0; this.a0 = a; }

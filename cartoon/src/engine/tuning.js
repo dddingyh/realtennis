@@ -135,6 +135,11 @@ export const HOLD_RATE = 0.3, HOLD_MAX = 0.17, HOLD_FWD = 0.75;     // speed fac
 export const SAVE_REACH = 0.65, SAVE_Q = 0.28, SAVE_DASH = 1.1;      // extra reach (m), quality below which a stroke becomes a save, last-moment sprint
 export const SAVE_EL = [15, 30];                                     // launch angle (deg) of the best / worst blocked ball
 export const FLOAT_Y = 2.9, FLOAT_V = 16;                            // a ball that rises higher and travels slower than this (m, m/s) is attacked by running up to it
+export const HIT_Y = [0.8, 1.25];                                   // comfortable contact heights of ground strokes (m)
+export const BOUNCE = 1;                                             // factor on the vertical restitution of the court (how high the ball comes up)
+export const SERVE_V = [104, 160], SERVE_REACT = 0, SERVE_WEAK = 0, SERVE_RISK = 0;    // km/h of a flat first serve at power 0 / 1; extra reaction time (s) against a perfect hard serve; slower serves than this are attacked; how much a hard but mistimed serve strays
+export const VOLLEY_WINDOW = 1, IDEAL_FWD_V = 0;                     // timing window of volleys against ground strokes; own stand distance for volleys (0 = as IDEAL_FWD)
+export const AI_SLICE = 1;                                           // how often the computer opponent slices
 export const SERVE_PACE = 1, AI_STEADY = 1;                           // speed of serves; timing noise of the computer opponent
 export const SAVE_Z = [9.2, 6.6];                                    // depth (m from the net) of the best / worst blocked ball
 export const VOLLEY_FIRST = 0;                                       // 1 = a player at the net takes every ball he can reach out of the air, instead of letting it bounce
@@ -175,7 +180,11 @@ export function realPace(p = 0.8) {
 export const RALLY = {
   ballSpeedScale: 1.10, SERVE_PACE: 0.94, VMAX: 4.8, ACC: 9, DEC: 13, JERK: 110, RUSH_VMAX: 6.2, RUSH_ACC: 13, RECOVER_SPEED: 0.85, BACKRUN: 0.70, NET_LATERAL: 0.75,
   HUMAN_REACTION: 0.13, PRESSURE_REACT: 0.15,      // was 0.75 s of standing still after a good shot of the opponent: most "impossible" balls were this
-  REACH: { fh: 1.40, bh: 1.28 }, LUNGE: 0.45, SAVE_REACH: 1.05, SAVE_DASH: 1.5, SAVE_Z: [10.2, 7.8], VOLLEY_FIRST: 1, VOLLEY_PACE: 1.12, VOLLEY_SCATTER: 2.3, AI_STEADY: 0.95,
+  REACH: { fh: 1.40, bh: 1.28 }, LUNGE: 0.45, SAVE_REACH: 1.05, SAVE_DASH: 1.5, SAVE_Z: [10.2, 7.8], VOLLEY_FIRST: 1, VOLLEY_PACE: 1.12, VOLLEY_SCATTER: 2.3, VOLLEY_WINDOW: 0.7, IDEAL_FWD_V: 1.0, AI_STEADY: 0.95,
+  // the ball comes up to the hip: more bounce and spin, the player stands a little further back, the opponent slices less (his skidding slices were most of the ankle-high balls)
+  BOUNCE: 1.14, spinScale: 1.2, skidGain: 1.0, HIT_Y: [1.05, 1.45], Z_BACK: 14.6, Z_FRONT: 12.8, BASE_Z: 13.2, AGGRESSION: 0.25, AI_SLICE: 0.4,
+  // serves of the player: soft ones are attacked, hard ones near a line are hardly returned, hard and mistimed ones miss
+  SERVE_V: [82, 180], SERVE_WEAK: 112, SERVE_REACT: 0.30, SERVE_RISK: 1.5,
 };
 /** Merge `t` into K (nested objects are merged one level deep). Unknown keys are accepted (the lab may add its own). */
 export function applyTuning(K, t) {

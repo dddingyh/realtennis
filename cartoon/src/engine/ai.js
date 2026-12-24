@@ -122,7 +122,7 @@ export class AIBrain {
       else { power = clamp(0.5 + 0.35 * r.next(), 0, 1); aimX = open(r.range(0.7, 1)); }
     } else if (pressure > 0.64) {
       if (oppNet) { shot = 'lob'; power = 0.42; aimX = -sgn(oppX) * 1.5; }
-      else { shot = r.chance(0.45) ? 'slice' : 'topspin'; power = 0.36; aimX = -sgn(P.x) * r.range(0.8, 1.8); }
+      else { shot = r.chance(0.45 * sim.K.AI_SLICE) ? 'slice' : 'topspin'; power = 0.36; aimX = -sgn(P.x) * r.range(0.8, 1.8); }
     } else if (oppNet) {
       const lob = r.chance(opp.set > 0.6 ? 0.72 + S.lobNet : 0.4 + S.lobNet * 0.8) && Math.abs(opp.pos.z) < 5.5;
       if (lob) { shot = 'lob'; power = r.range(0.7, 0.9); aimX = (Math.abs(oppX) > 0.8 ? -sgn(oppX) : sgn(r.next() - 0.5)) * 1.8; }
@@ -155,8 +155,8 @@ export class AIBrain {
       power += 0.32 * clamp((L - 0.8) / 0.2, 0, 1);
       power = clamp(power, 0.2, 1);
       const u = r.next();
-      if (u < S.slice) { shot = 'slice'; power = clamp(power - 0.08, 0.2, 1); }
-      else if (u < S.slice + S.flat && power > 0.5) shot = 'flat';
+      if (u < S.slice * sim.K.AI_SLICE) { shot = 'slice'; power = clamp(power - 0.08, 0.2, 1); }
+      else if (u < S.slice * sim.K.AI_SLICE + S.flat && power > 0.5) shot = 'flat';
       if (shortBall && pressure < 0.5 && r.chance(S.approach * 0.45)) net = true;
     }
     power = clamp(power + r.gauss(0, this.powNoise), 0, 1);

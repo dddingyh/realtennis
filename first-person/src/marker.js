@@ -1,0 +1,9 @@
+// A mark on the court: where the serve will go, or the target of the direction practice.
+import * as THREE from 'three';
+export class CourtMark {
+  constructor(color = '#ffd34d') { this.group = new THREE.Group(); this.group.visible = false; const m = (o) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, toneMapped: false }); this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 48), m(0.95)); this.fill = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), m(0.22)); for (const q of [this.ring, this.fill]) { q.rotation.x = -Math.PI / 2; q.renderOrder = 3; this.group.add(q); } // a column of light, because a ring on the ground is only a line when seen from 18 m away
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.5, 28, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); this.beam.position.y = 0.75; this.tip = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.55, 20), new THREE.MeshBasicMaterial({ color, toneMapped: false })); this.tip.rotation.x = Math.PI; this.tip.position.y = 1.95; this.group.add(this.beam, this.tip); this.group.position.y = 0.03; this.t = 0; }
+  show(x, z, size = 1) { if (!this.group.visible) { this.group.position.x = x; this.group.position.z = z; } this.group.visible = true; this.tx = x; this.tz = z; this.size = size; }
+  hide() { this.group.visible = false; }
+  update(dt) { if (!this.group.visible) return; this.t += dt; const k = 1 - Math.exp(-14 * dt); this.group.position.x += (this.tx - this.group.position.x) * k; this.group.position.z += (this.tz - this.group.position.z) * k; const s = this.size * (1 + 0.06 * Math.sin(this.t * 5)); this.group.scale.set(s, 1, s * 1.35); this.tip.position.y = 1.95 + 0.12 * Math.sin(this.t * 5); }
+}

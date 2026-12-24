@@ -11,6 +11,8 @@ A page of its own: https://dddingyh.github.io/realtennis/first-person/ . It shar
 | `src/input.js` | phone orientation, mouse, keys -> `live()`; swings go to the engine |
 | `src/stroke.js` | where on a stroke the player is, from the heading of the own racket |
 | `src/hold.js` | hand, arm and body around the player's own racket |
+| `src/hitsound.js` | sound of racket and court, calculated from the hit |
+| `src/marker.js` | mark on the court: serve aim, practice target |
 | `src/recorder.js` | the last strokes as data, for tuning with real movements |
 | `src/guide.js` | ring in the air where the ball will be met |
 
@@ -24,6 +26,16 @@ What 22 recorded strokes of a real player showed (`src/stroke.js` finds the mome
 - Take-backs reach 400 to 600 deg/s, strokes 800 to 1500.
 - The tip is at -50 to +50 degrees while waiting, up to 80 in the take-back and -5 to -45 at the contact.
 - The stroke comes about 120 ms after the ball has visibly arrived (transmission, display, reaction). The ball must NOT be moved to meet that habit: the player follows the ball, and the lateness grew from 167 to 367 ms. So the place of the contact is fixed (`biasMs` 40, `BIAS_ADAPT` 0), the timing is judged with a learned `habitMs`, and while the arm is already swinging time slows down for at most 0.2 s (`HOLD_*`).
+
+Serve: while waiting, turning the racket left / right moves a mark in the service box (32 degrees = the edge of the box); the toss locks it (value from 0.35 s before, because lifting turns the racket). The fastest turn of the racket is the pace (420 to 1350 deg/s = 82 to 180 km/h), the moment decides the quality. Soft serves are attacked, hard ones near a line hardly come back, hard and mistimed ones miss (`SERVE_*` in `RALLY`; only for the player, not for the opponent). Serves and overheads are taken from the live racket (`overhead()` in `main.js`), because the phone's recogniser missed some.
+
+Net: 上网 always means forward. Pressing again on the way does not cancel. The approach used to be dropped whenever the player hit from behind the line, and volleys were planned behind the running player: only a quarter of the approaches got there. The screen shows 正在上网 with the distance, the view opens by 11 degrees near the net, volleys have 0.7 of the timing window and less slow motion.
+
+Height of the ball: most ankle-high balls were skidding slices of the opponent, the rest came from standing too close and hitting on the rise. `BOUNCE`, `spinScale`, `HIT_Y`, `Z_BACK`, `AI_SLICE`, `skidGain` in `RALLY`; contact median 1.0 to 1.1 m, also on grass (was 0.8).
+
+Sound (`src/hitsound.js`): calculated for every hit from speed, quality and stroke; harder contacts are shorter and therefore brighter (560 to 1100 Hz), mishits ring in the frame, the stadium answers. Checked by numbers only (`tests/hitsound.test.mjs`).
+
+Direction practice (menu 玩法): a target for every ball; wish and result are in the record (`target`, `landed`), so that the direction can be tuned to what the player meant. The heading of a stroke is the speed-weighted mean of the last 0.1 s (scatter 25 instead of 31 to 38 degrees).
 
 Recorder (`src/recorder.js`): pause menu, 复制挥拍记录 / 下载文件. The last 14 balls at 30 Hz: racket heading, elevation and speed, stroke phase, view, ball and racket position relative to the eye, and the events. No personal data; nothing is sent by itself.
 
@@ -41,4 +53,4 @@ The arm (`Arm.follow` in `cartoon/src/view/real/arm.js`): in first person the ar
 
 Rallies (`RALLY` in `engine/tuning.js`, only this page): ball 1.10 instead of 0.89, legs 4.8 m/s instead of 3.7, and above all `PRESSURE_REACT` 0.15 instead of 0.75 s: after a good shot of the opponent the player used to stand still that long, which made 4 to 5 % of all balls unreachable (now below 2 %). Blocked balls land deeper (`SAVE_Z`). `VOLLEY_FIRST`: a player at the net takes every ball he can reach out of the air; firm volleys are faster, half-prepared ones miss more.
 
-Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `fp_hold.test.mjs`, `rally.test.mjs`, `fp_racket_e2e.mjs` (quiet racket, phone screen), `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.
+Tests: `real_flight.test.mjs`, `first_person.test.mjs`, `fp_stroke.test.mjs` (player-like phone data), `fp_hold.test.mjs`, `rally.test.mjs`, `hitsound.test.mjs`, `fp_play_e2e.mjs` (serve, net, practice), `fp_racket_e2e.mjs` (quiet racket, phone screen), `menu_e2e.mjs` (from the menu, checks the picture itself), `first_person_e2e.mjs` (mouse), `first_person_phone_e2e.mjs` (controller page with a synthetic IMU). Not tested: a real phone, motion sickness.

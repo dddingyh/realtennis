@@ -31,7 +31,7 @@ export class ArcadeSim2 {
     this.surface = opts.surface || 'hard';
     this.surf = SURFACES[this.surface];
     this.K = makeK(opts.tuning || {});
-    this.ft = { liftGain: this.K.liftGain, kickGain: this.K.kickGain, skidGain: this.K.skidGain, sideKick: this.K.sideKick };   // flight gains (live)
+    this.ft = { liftGain: this.K.liftGain, kickGain: this.K.kickGain, skidGain: this.K.skidGain, sideKick: this.K.sideKick, bounce: this.K.BOUNCE };   // flight gains (live)
     this.timeScale = opts.timeScale ?? this.K.timeScale ?? 0.8;
     this.seed = opts.seed ?? 1;
     this.rng = new RNG(this.seed);
@@ -172,7 +172,7 @@ export class ArcadeSim2 {
       if (!p.human || !pl || pl.swing || pl.expired || p.holdLeft <= 0 || this._rt > p.preUntil || this.phase !== 'rally') continue;
       const fwd = (this.b.pos.z - p.pos.z) * -p.facing;
       if (this.time < pl.tContact || fwd > this.K.HOLD_FWD || fwd < -2.5) continue;
-      p.holdLeft -= realDt; this._heldAt = this._rt;
+      p.holdLeft -= realDt * (pl.kind === 'volley' ? 1 / this.K.VOLLEY_WINDOW ** 2 : 1); this._heldAt = this._rt;
       return this.K.HOLD_RATE;
     }
     return 1;
@@ -202,7 +202,7 @@ export class ArcadeSim2 {
   setTuning(t = {}) {
     applyTuning(this.K, t);
     const K = this.K, f = this.ft;
-    f.liftGain = K.liftGain; f.kickGain = K.kickGain; f.skidGain = K.skidGain; f.sideKick = K.sideKick;
+    f.liftGain = K.liftGain; f.kickGain = K.kickGain; f.skidGain = K.skidGain; f.sideKick = K.sideKick; f.bounce = K.BOUNCE;
     if (t.timeScale !== undefined) this.timeScale = clamp(+t.timeScale || 0.8, 0.1, 3);
     this.K.timeScale = this.timeScale;
     for (const br of this.brains) if (br) br.configure(this);
@@ -371,7 +371,7 @@ export class ArcadeSim2 {
     p.wantNet = v;
     const z = Math.abs(p.pos.z);
     if (v) {
-      if (p.zone === 'base' || p.zone === 'toBase') { this._zone(p, 'toNet'); if (this.phase === 'rally' || this.phase === 'serving') { this._noteApproach(p); p.stamina = clamp(p.stamina - this.K.STAMINA.rush, 0, 1); } }
+      if (p.zone === 'base' || p.zone === 'toBase') { this._zone(p, 'toNet'); if (this.K.VOLLEY_FIRST && this.phase === 'rally' && p.plan && !p.plan.swing && p.plan.tContact - this.time > 0.35) this._planFor(p, null); if (this.phase === 'rally' || this.phase === 'serving') { this._noteApproach(p); p.stamina = clamp(p.stamina - this.K.STAMINA.rush, 0, 1); } }
     } else if (p.zone === 'net' || p.zone === 'toNet') this._zone(p, 'toBase');
     p.recover = this._home(p);
     if (z > 99) p.recover = this._home(p);
@@ -809,7 +809,8 @@ export class ArcadeSim2 {
     const aim = dirT * p.handX * (1 - 0.45 * mis);
     const aimC = clamp(aim, -1, 1);
     let tx = g.cx + aimC * g.half * 0.86 * (1 - 0.3 * mis);
-    if (Math.abs(aim) > 1) tx = g.cx + sgn(aim) * (g.half + (Math.abs(aim) - 1) * 3);
+    if (Number.isFinite(o.aimX)) tx = g.cx + clamp(o.aimX, -1, 1) * p.facing * g.half * 0.86 * (1 - 0.3 * mis);      // first person: the place was chosen before the toss, the timing decides the quality
+    else if (Math.abs(aim) > 1) tx = g.cx + sgn(aim) * (g.half + (Math.abs(aim) - 1) * 3);
     const fHs = 1 - 0.55 * clamp((Math.abs(pos.y - this.K.SERVE.contactY) - 0.25) / 0.6, 0, 1);   // contact more than 0.25 m off the ideal height: weak serve
     const power1 = first ? power : Math.min(power, 0.62);
     const mis0 = clamp(at / this.K.SERVE.tSlow, 0, 1);                                               // mistimed: aim deeper inside the box
@@ -817,15 +818,16 @@ export class ArcadeSim2 {
     const tz = g.side * (COURT.serviceLineDist - dm - 0.65 * (1 - fT * fHs) * mis0);
     // serve types: flat (default first serve), slice (bends toward the wide side), kick (topspin + sidespin: high, jumps wide; default second serve)
     const stype = o.shot === 'slice' ? 'slice' : (o.shot === 'topspin' || o.shot === 'kick') ? 'kick' : o.shot === 'flat' ? 'flat' : (first ? 'flat' : 'kick');
-    const sv0 = stype === 'flat' ? (first ? lerp(104, 160, power) : lerp(90, 124, power1))
+    const sv0 = stype === 'flat' ? (first ? lerp(p.human ? this.K.SERVE_V[0] : 104, p.human ? this.K.SERVE_V[1] : 160, power) : lerp(90, 124, power1))
       : stype === 'slice' ? (first ? lerp(96, 148, power) : lerp(84, 116, power1)) : (first ? lerp(88, 128, power) : lerp(84, 114, power1));
     let speed = sv0 * (0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale * this.K.SERVE_PACE / KMH;
     const top = (stype === 'flat' ? (first ? 650 : 1500) : stype === 'slice' ? -400 : 3300) * Math.PI / 30 * this.K.spinScale;
     const sideSv = (stype === 'slice' ? 1700 : stype === 'kick' ? 1250 : 0) * this.K.sideScale * (0.75 + 0.25 * power) * Math.PI / 30 * (-g.boxSign * p.facing);   // bends toward the wide side
     const q = clamp(fT * stamF * fHs, 0, 1);
     const risk = first ? (0.7 + 0.6 * power) : 0.55;
-    const sd = (0.2 + 1.1 * Math.pow(1 - q, 1.3)) * risk;
-    const sl = (0.12 + 0.9 * Math.pow(1 - q, 1.3)) * risk;
+    const wild = 1 + (p.human ? this.K.SERVE_RISK : 0) * power * clamp((at - win.T_PERFECT) / 0.12, 0, 1);
+    const sd = (0.2 + 1.1 * Math.pow(1 - q, 1.3)) * risk * wild;
+    const sl = (0.12 + 0.9 * Math.pow(1 - q, 1.3)) * risk * wild;
     const sol = solveLaunch({ pos, target: { x: tx, z: tz }, speed, top, side: sideSv, surface: this.surface, clear: first ? 0.14 : 0.32, tune: this.ft });
     const sc = scatterLaunch(sol, sd, sl, this.rng);
     // apply
@@ -850,7 +852,7 @@ export class ArcadeSim2 {
     p.serveAnim.contactPos = pos;
     p.serveAnim.contact = { lat: (pos.x - p.pos.x) * p.handX, fwd: (pos.z - p.pos.z) * -p.facing, h: pos.y };
     this.emit({ type: 'hit', by: p.i, shot: shot.shot, side: 'fh', timing: label, timingMs: shot.timingMs, dir: shot.dir, aim: shot.aim, power, quality: q, speedKmh: spd,
-      pos: { x: pos.x, y: pos.y, z: pos.z }, serve: true, mishit: shot.mishit, first, serveType: stype, topRpm: shot.topRpm, sideRpm: shot.sideRpm, curveM: shot.curveM, contact: shot.contact, face: 0, dirChange: 0, netClear: shot.netClear, bounceApex: shot.bounceApex });
+      pos: { x: pos.x, y: pos.y, z: pos.z }, serve: true, target: shot.target, mishit: shot.mishit, first, serveType: stype, topRpm: shot.topRpm, sideRpm: shot.sideRpm, curveM: shot.curveM, contact: shot.contact, face: 0, dirChange: 0, netClear: shot.netClear, bounceApex: shot.bounceApex });
     this._afterHit(p, null);
     if (p.wantNet) { this._zone(p, 'toNet'); this._noteApproach(p); }
     return true;
@@ -872,11 +874,16 @@ export class ArcadeSim2 {
       const gp = 0.6 * stretch + 0.25 * deep + 0.15 * clamp((speedK - 95) / 45, 0, 1);
       opp.reactUntil += this.K.PRESSURE_REACT * nm * (gp - 0.35);
       opp.incomingGp = gp * nm;
-    } else opp.incomingGp = 0;
+    } else {
+      opp.incomingGp = 0; const sv = rl.serve && this.lastShot;
+      if (sv && sv.serve && this.K.SERVE_REACT && !opp.human) {      // a fast, clean serve near a line takes the receiver's time and quality, a soft one is an invitation
+        const hard = clamp((sv.speedKmh - 128) / 50, 0, 1) * clamp(sv.quality, 0, 1) * (0.55 + 0.45 * Math.min(1, Math.abs(sv.target.x - this._serveGeom(p).cx) / 1.4)); opp.reactUntil += this.K.SERVE_REACT * hard; opp.incomingGp = 0.95 * hard;
+      }
+    }
     p.recover = this._home(p, landing);
     opp.holdLeft = this.K.HOLD_MAX; opp.preUntil = -9;
     const ls = this.lastShot;
-    opp.chance = !!(landing && !rl.serve && ls && (ls.save || (Math.abs(landing.z) < 7.4 && ls.speedKmh < 88 && Math.abs(landing.z) > 4)));      // weak, short ball: attack it
+    opp.chance = !!(rl.serve && ls && ls.serve && p.human && ls.speedKmh < this.K.SERVE_WEAK) || !!(landing && !rl.serve && ls && (ls.save || (Math.abs(landing.z) < 7.4 && ls.speedKmh < 88 && Math.abs(landing.z) > 4)));      // weak, short ball: attack it
     p.chance = false;
     if (opp.chance) this.emit({ type: 'chance', for: opp.i });
     this._planFor(opp, null);
@@ -918,7 +925,7 @@ export class ArcadeSim2 {
     else {
       const s = side === 'fh' ? 1 : -1;
       x = P.x - s * p.handX * this.K.IDEAL_LAT[side];
-      z = P.z + f * this.K.IDEAL_FWD;
+      z = P.z + f * (kind === 'volley' && this.K.IDEAL_FWD_V || this.K.IDEAL_FWD);
     }
     x = clamp(x, -7, 7);
     const az = Math.max(0.9, Math.abs(z));
@@ -1031,19 +1038,19 @@ export class ArcadeSim2 {
     }
     if (!chosen && netMode && K.VOLLEY_FIRST) {
       // at the net (or on the way there) the ball is not left to bounce: the first height and place where it can be met at all, a half-prepared volley is the risk of the game
-      let bs = -1e9; for (const c of cands) { if (c.kind !== 'volley') continue; const e = evalCand(c); if (e.margin < -0.06) continue; const sc = Math.min(e.margin, 0.25) * 2 - Math.max(0, 0.9 - c.m.y) - (c.comfort < 1 ? 0.2 : 0) - 0.06 * Math.abs(Math.abs(c.s.z) - 4.6); if (sc > bs) { bs = sc; chosen = { c, e }; } }
+      let bs = -1e9; for (const c of cands) { if (c.kind !== 'volley') continue; const e = evalCand(c); if (e.margin < -0.06) continue; const sc = Math.min(e.margin, 0.25) * 2 - Math.max(0, 0.9 - c.m.y) - (c.comfort < 1 ? 0.2 : 0) - 0.10 * Math.max(0, Math.abs(c.s.z) - 4.2) - 0.9 * Math.max(0, Math.abs(e.stand.z) - Math.abs(p.pos.z) + 0.2); if (sc > bs) { bs = sc; chosen = { c, e }; } }
     }
     if (!chosen) {
       // intercept choice: among the reachable contact points take the most comfortable one (height 0.8-1.25 m), at the preferred
       // depth for this player's aggression (on the rise inside the baseline vs dropping back), with enough time to settle
-      const zPref = attack ? 7.5 : lerp(K.Z_BACK, K.Z_FRONT, aggr), tK = attack ? 0.9 : 0;          // a weak ball: step in and take it early, before the opponent has recovered
+      const zPref = attack || (netMode && K.VOLLEY_FIRST) ? 7.5 : lerp(K.Z_BACK, K.Z_FRONT, aggr), tK = attack || (netMode && K.VOLLEY_FIRST) ? 0.9 : 0;          // a weak ball: step in and take it early, before the opponent has recovered
       for (const pass of [K.MARGIN_MIN, 0.0]) {
         let bs = -1e9;
         for (const c of cands) {
           if (c.comfort < 1 && pass > 0) continue;
           const e = evalCand(c);
           if (e.margin < pass + (c.kind === 'volley' && pass > 0 ? 0.2 : 0)) continue;
-          const y = c.m.y, hdev = Math.max(0, 0.8 - y, y - 1.25);
+          const y = c.m.y, hdev = Math.max(0, K.HIT_Y[0] - y, y - K.HIT_Y[1]);
           const sc = -3 * hdev - 0.22 * Math.abs(Math.abs(c.s.z) - zPref) + Math.min(e.margin, 0.35) - (c.comfort < 1 ? 0.5 : 0) - tK * (c.t - tNow);
           if (sc > bs) { bs = sc; chosen = { c, e }; }
         }
@@ -1197,7 +1204,7 @@ export class ArcadeSim2 {
       return;
     }
     const t = sw.t;
-    const at = Math.abs(t);
+    const at = Math.abs(t) / (kind === 'volley' ? K.VOLLEY_WINDOW : 1);
     const tF = this._tf(t, p), tM = t < 0 ? K.T_MISS : K.T_MISS_LATE;
     const uW = clamp((at - tF) / (tM - tF), 0, 1);
     const win = sw.win;
@@ -1346,7 +1353,7 @@ export class ArcadeSim2 {
     const now = this.time;
     if (now - tb > 1e-6) this._catchUp(now - tb);
     if (Math.abs(snap.pos.z) <= K.NET_ARRIVE + 0.5) p.netThisPoint = true;
-    if (Math.abs(snap.pos.z) > HALF - 0.3 && p.wantNet) this._setNet(p, false);
+    if (Math.abs(snap.pos.z) > HALF - 0.3 && p.wantNet && !K.VOLLEY_FIRST) this._setNet(p, false);
     p.deep = Math.abs(snap.pos.z) > K.BASE_Z + 0.8 && q < 0.6;
     p.staggerUntil = save ? this.time + K.SAVE_STAGGER * (0.35 + 0.65 * sev) : 0;
     p.plan = null;

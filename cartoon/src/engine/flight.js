@@ -92,7 +92,7 @@ function accel(vx, vy, vz, wx, wy, wz, out, lg) {
  * @returns {{grip:boolean, slip:number}}
  */
 export function bounceVelocity(v, w, surf, surfKey = 'hard', tune = null) {
-  const e = surf.cor, mu = surf.friction, k = BALL.inertiaFactor;
+  const e = Math.min(0.92, surf.cor * ((tune && tune.bounce) || 1)), mu = surf.friction, k = BALL.inertiaFactor;
   const eT = TANGENTIAL_RESTITUTION[surfKey] ?? 0.1;
   const jn = (1 + e) * (-v.y);                 // normal impulse per unit mass
   const ux = v.x + R * w.z;                    // contact-point velocity (w x r_c with r_c = (0,-R,0))
