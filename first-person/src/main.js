@@ -21,9 +21,10 @@ import { AimTracker } from '../../cartoon/src/input/aim.js';
 import { powerFromPeak } from '../../cartoon/src/controller/arcade_gesture.js';
 
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), KEY = 'realtennis.firstperson', clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const S = { control: 'phone', surface: 'hard', light: 'night', hand: 'R', format: 'set', mode: 'match', tone: 'full', level: 0.35, speed: FP.pace, swingStyle: 'casual', opponent: 1, sound: true };
+const S = { control: 'phone', surface: 'hard', light: 'night', hand: 'R', format: 'set', mode: 'match', tone: 'court', level: 0.35, speed: FP.pace, swingStyle: 'casual', opponent: 1, sound: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* private mode */ }
 for (const k of ['control', 'surface', 'light', 'hand', 'format', 'mode', 'swingStyle']) if (Q.get(k)) S[k] = Q.get(k); for (const k of ['level', 'speed', 'opponent']) if (Q.get(k)) S[k] = Number(Q.get(k)); if (Q.get('fmt')) S.format = Q.get('fmt');
+if (!STYLES.some(([k]) => k === S.tone)) S.tone = 'court';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
 loadBody('m1'); loadBody((LOOKS[S.opponent % LOOKS.length] || LOOKS[1]).body);      // start the big downloads before anything else

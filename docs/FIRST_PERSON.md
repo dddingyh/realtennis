@@ -44,7 +44,7 @@ Net: 上网 always means forward. Pressing again on the way does not cancel. The
 
 Height of the ball: most ankle-high balls were skidding slices of the opponent, the rest came from standing too close and hitting on the rise. `BOUNCE`, `spinScale`, `HIT_Y`, `Z_BACK`, `AI_SLICE`, `skidGain` in `RALLY`; contact median 1.0 to 1.1 m, also on grass (was 0.8).
 
-Sound (`src/hitsound.js`, `assets/tennis.wav`): recordings (CC0, `assets/SOUNDS.md`), cut and mixed by `tools/make_sounds.py`. A hit is a short contact (field recordings, 20 to 45 ms) and the racket that answers (a ball bounced on the strings: 404 and 920 Hz, about 100 ms). Only the first was used before, which clicked. The player chooses between 饱满, 木质 and 现场 in the menu. Strokes have their own bus without compressor. Crowd, applause and net are still synthetic.
+Sound (`src/hitsound.js`, `assets/tennis.wav`): real hits (CC0, `assets/SOUNDS.md`), cut by `tools/make_sounds.py` and otherwise untouched: no filter, no mixing, no compressor, no echo, straight to the loudspeaker; the stroke only decides the volume. Every processed version before (calculated, equalised, mixed with a racket's ring) was rejected by the player. The menu offers two recordings. Crowd, applause and net are still synthetic.
 
 Phone page: the lower third is only for the hand, 上网 lies under the thumb in the middle, 校准 at the very top (hold). The racket is a rendering of the game's own model (`tools/render_racket.html`).
 
