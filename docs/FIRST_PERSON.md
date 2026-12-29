@@ -30,7 +30,9 @@ What 22 recorded strokes of a real player showed (`src/stroke.js` finds the mome
 
 Toss (`src/tosshand.js`): an arm of its own, because the racket arm is moved to follow the phone. Ball and hand are calculated from one path: palm, small dip, up, and the hand is as fast as the ball when it lets go.
 
-Rhythm (`tempo(level)` in the engine tuning): seconds from racket to racket 1.6 / 1.45 / 1.35 / 1.1 for the levels 0.15 / 0.35 / 0.5 / 0.9. Recreational players: 0.70 strokes/s on hard courts, 0.59 on clay (1.4 to 1.7 s).
+Rhythm (`tempo(level)` in the engine tuning): simulated seconds from racket to racket 1.4 / 1.25 / 1.15 / 1.05 for the levels 0.15 / 0.35 / 0.5 / 0.9; real play is about 15 % slower. The first try (1.6 / 1.45 / 1.35) felt sleepy: the opponent's balls floated (3 m high) and took longer than the player's. `AI_PACE` makes both halves of the exchange alike, `CLEAN_PACE` rewards a firm, clean stroke, the slow motion at the contact (`HOLD_*`) is only a trace, and fast strokes that go down are flat drives instead of slow slices.
+
+Balls that go out (`PLAY_OUT`): nobody knows beforehand. The player runs, turns and may hit as usual, OUT is called when the ball lands, a stroke after the call is allowed and does not count. The ball bounces and rolls on and comes back from the boards; after a fault it rolls away before the next one is in the hand. Tests: `out_ball.test.mjs`.
 
 Serve: while waiting, turning the racket left / right moves a mark in the service box (32 degrees = the edge of the box); the toss locks it (value from 0.35 s before, because lifting turns the racket). The fastest turn of the racket is the pace (420 to 1350 deg/s = 82 to 180 km/h), the moment decides the quality. Soft serves are attacked, hard ones near a line hardly come back, hard and mistimed ones miss (`SERVE_*` in `RALLY`; only for the player, not for the opponent). Serves and overheads are taken from the live racket (`overhead()` in `main.js`), because the phone's recogniser missed some.
 
@@ -38,7 +40,9 @@ Net: 上网 always means forward. Pressing again on the way does not cancel. The
 
 Height of the ball: most ankle-high balls were skidding slices of the opponent, the rest came from standing too close and hitting on the rise. `BOUNCE`, `spinScale`, `HIT_Y`, `Z_BACK`, `AI_SLICE`, `skidGain` in `RALLY`; contact median 1.0 to 1.1 m, also on grass (was 0.8).
 
-Sound (`src/hitsound.js`, `assets/tennis.wav`): recordings from real courts (CC0, `assets/SOUNDS.md`), cut by `tools/make_sounds.py`. Speed, stroke and quality choose take, loudness and brightness. Half of the energy of a real hit is over after 5 ms; the calculated sound used before rang for 50 ms and sounded like a toy. Crowd, applause and net are still synthetic.
+Sound (`src/hitsound.js`, `assets/tennis.wav`): recordings from real courts (CC0, `assets/SOUNDS.md`), cut by `tools/make_sounds.py`. Speed, stroke and quality choose take, loudness and brightness. Half of the energy of a real hit is over after 5 ms; the calculated sound used before rang for 50 ms and sounded like a toy. Strokes have their own bus: the compressor of the other sounds flattened the first milliseconds, which are what makes a hit crisp. Clean, firm hits get a second, high-passed take as crack and push the crowd down for a moment. Crowd, applause and net are still synthetic.
+
+Phone page: the lower third is only for the hand, 上网 lies under the thumb in the middle, 校准 at the very top (hold). The racket is a rendering of the game's own model (`tools/render_racket.html`).
 
 Direction practice (menu 玩法): a target for every ball; wish and result are in the record (`target`, `landed`), so that the direction can be tuned to what the player meant. The heading of a stroke is the speed-weighted mean of the last 0.1 s (scatter 25 instead of 31 to 38 degrees).
 

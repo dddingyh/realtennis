@@ -43,7 +43,7 @@ export class AIBrain {
     if (sim.phase === 'serving') { if (sim.match.server === this.i) this._tickServe(sim, p); return; }
     if (sim.phase !== 'rally') { this.int = null; return; }
     const pl = p.plan;
-    if (!pl || pl.swing || pl.expired) return;
+    if (!pl || pl.swing || pl.expired || pl.out) return;      // out: runs for it, but lets it land
     const key = sim.rl.shots + ':' + sim.rl.lastHitTime;
     if (key !== this.intKey) { this.intKey = key; this.int = null; }
     const now = sim.time;

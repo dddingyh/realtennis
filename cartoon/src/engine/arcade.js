@@ -435,14 +435,15 @@ export class ArcadeSim2 {
     this.time += h;
     const ph = this.phase;
     if (ph === 'serve-prep') {
-      if (this.time >= this.phaseEnd) this._enterServing();
+      if (this._loose) { this._ballPhysics(h); if (this.time >= this._loose) this._holdBall(); }
+      if (this.time >= this.phaseEnd && (!this.K.PLAY_OUT || this.time > this.phaseEnd + 2.5 || this.P.every((p) => !p.walkTo || Math.hypot(p.walkTo.x - p.pos.x, p.walkTo.z - p.pos.z) < 0.12))) this._enterServing();
     } else if (ph === 'serving') {
       this._serveUpdate();
     } else if (ph === 'rally') {
       this._ballPhysics(h);
       this._rallyChecks();
     } else if (ph === 'point-over' || ph === 'changeover') {
-      if (this.rl.live || this.b.pos.y > 0.05) this._ballPhysics(h);
+      this._ballPhysics(h);                      // the ball bounces and rolls on until it lies still
       if (this.time >= this.phaseEnd) {
         if (ph === 'point-over' && this._pendingChangeover) { this._pendingChangeover = false; this.phase = 'changeover'; this.phaseEnd = this.time + this.timing.changeover; this.emit({ type: 'phase', phase: 'changeover' }); }
         else this._beginPoint(false);
@@ -473,9 +474,13 @@ export class ArcadeSim2 {
     const b = this.b, ev = this._env.events;
     const n = 2, dt = h / n;
     for (let k = 0; k < n; k++) {
-      stepBall(b, dt, this._env);
+      stepBall(b, dt, this._env); if (!this.rl.live || this.rl.out) this._walls(b);
       if (ev.length) { for (const e of ev) this._ballEvent(e); ev.length = 0; }
     }
+  }
+  /** A ball that is out of play stays in the stadium: it comes back from the boards. */
+  _walls(b) {
+    for (const [c, m] of [['x', 10.5], ['z', 18.5]]) if (Math.abs(b.pos[c]) > m) { b.pos[c] = sgn(b.pos[c]) * m; if (b.vel[c] * b.pos[c] > 0) { const v = Math.abs(b.vel[c]); b.vel[c] *= -0.42; b.spin.x *= 0.3; b.spin.z *= 0.3; if (v > 3) this.emit({ type: 'wall', pos: { x: b.pos.x, y: b.pos.y, z: b.pos.z }, speed: v }); } }
   }
 
   _ballEvent(e) {
@@ -496,9 +501,11 @@ export class ArcadeSim2 {
       if (this.phase !== 'rally' || !rl.live) return;
       const landSide = e.z > 0 ? 0 : 1;
       const opp = 1 - rl.hitter;
+      if (rl.out) { if (rl.outHit || b.bounces >= 2) this._finishOut(); return; }
       if (b.bounces === 1) {
         if (rl.serve && !rl.returned) {
           const ok = landSide === opp && inServiceBox(e.x, e.z, rl.boxSign, e.z > 0 ? 1 : -1);
+          if (!ok && this.K.PLAY_OUT && landSide === opp && this.P[opp].human) { this._callOut('fault'); return; }
           if (!ok) { this._serveFault(landSide === rl.hitter ? 'net' : 'out'); return; }
           if (rl.cord) { this._serveLet(); return; }
           rl.valid = true;
@@ -507,6 +514,7 @@ export class ArcadeSim2 {
           return;
         }
         if (landSide === rl.hitter) { this._pointFromError(rl.hitter, 'net'); return; }
+        if (!inn && this.K.PLAY_OUT) { this._callOut('out'); return; }
         if (!inn) { this.emit({ type: 'call', text: 'OUT' }); this._pointFromError(rl.hitter, 'out'); return; }
         rl.valid = true;
         this._replanAtBounce();
@@ -517,6 +525,16 @@ export class ArcadeSim2 {
     }
   }
 
+  /** The ball landed out: the call comes now, but nobody freezes. The receiver may still knock it back; the point is written down when the ball is gone. */
+  _callOut(kind) {
+    const rl = this.rl, rec = this.P[1 - rl.hitter]; rl.out = kind; rl.outBy = rl.hitter; rl.outAt = this.time;
+    this.emit({ type: 'call', text: kind === 'out' ? 'OUT' : this.faultCount ? 'DOUBLE FAULT' : 'FAULT' });
+    if (rec.human) this._replanAtBounce(); else rec.plan = null;
+  }
+  _finishOut() {
+    const rl = this.rl, kind = rl.out; rl.out = null; if (kind === 'fault') this._serveFault('out', true); else this._pointFromError(rl.outBy, 'out');
+  }
+
   _replanAtBounce() {
     const rec = this.P[1 - this.rl.hitter];
     if (rec.plan && !rec.plan.swing) this._planFor(rec, rec.plan);
@@ -525,6 +543,7 @@ export class ArcadeSim2 {
   _rallyChecks() {
     const rl = this.rl, b = this.b;
     if (!rl.live) return;
+    if (rl.out) { const pl = this.P[1 - rl.outBy].plan; if (b.rolling || this.time - rl.outAt > (pl && !pl.expired ? 1.5 : 0.5)) this._finishOut(); return; }
     if (b.rolling && rl.valid) { this._pointWonUnreturned(rl.hitter); return; }
     if (this.time - rl.lastHitTime > 9) {
       if (rl.valid) this._pointWonUnreturned(rl.hitter); else this._pointFromError(rl.hitter, 'out');
@@ -583,17 +602,17 @@ export class ArcadeSim2 {
 
   _retryServe() {
     this.phase = 'serve-prep';
-    this.phaseEnd = this.time + this.timing.serveRetry;
+    this.phaseEnd = this.time + (this.K.PLAY_OUT ? Math.max(1.5, this.timing.serveRetry) : this.timing.serveRetry);
     this.sv = { stage: 'wait' };
     this.rl = { live: false, hitter: this.match.server, serve: false, shots: 0, lastHitTime: this.time, cord: false, valid: false, firstBounce: false, crossed: false };
     for (const p of this.P) { p.plan = null; p.sw = null; p.cooldown = 0; p.reactUntil = 0; p.serveJump = null; p.y = 0; }
-    this._holdBall();
+    if (this.K.PLAY_OUT) this._loose = this.time + 0.95; else this._holdBall();      // the faulty ball rolls away before the next one is in the hand
     this.emit({ type: 'phase', phase: 'serve-prep' });
   }
 
   _holdBall() {
     const srv = this.P[this.match.server];
-    const b = this.b;
+    const b = this.b; this._loose = 0;
     b.vel.x = b.vel.y = b.vel.z = 0; b.spin.x = b.spin.y = b.spin.z = 0; b.bounces = 0; b.rolling = false; b.netHit = false;
     this._tossPoint(srv, 0);
     this.ballAttach = { player: srv.i, hand: 'toss' };
@@ -676,22 +695,22 @@ export class ArcadeSim2 {
     if (!res.matchWon) {
       const pos = this._servePositions();
       this.P[m.server].walkTo = pos.srv; this.P[1 - m.server].walkTo = pos.rec;
-      this.P[m.server].walkAt = this.time + 1.0; this.P[1 - m.server].walkAt = this.time + 1.0;
+      this.P[m.server].walkAt = this.P[1 - m.server].walkAt = this.time + (this.K.PLAY_OUT ? 0.7 : 1.0);
     }
   }
 
   // ------------------------------------------------------------------ serve
-  _serveFault(why) {
+  _serveFault(why, called = false) {
     if (this.phase !== 'rally') return;
     const m = this.match, srvIdx = m.server;
     this.faultCount++;
     m.faultCount = this.faultCount;
     this.rl.live = false;
     if (this.faultCount >= 2) {
-      this.emit({ type: 'call', text: 'DOUBLE FAULT' });
+      if (!called) this.emit({ type: 'call', text: 'DOUBLE FAULT' });
       this._endPoint(1 - srvIdx, 'double-fault', 'unforced');
     } else {
-      this.emit({ type: 'call', text: why === 'out' ? 'FAULT' : 'FAULT' });
+      if (!called) this.emit({ type: 'call', text: 'FAULT' });
       this._retryServe();
     }
   }
@@ -862,7 +881,7 @@ export class ArcadeSim2 {
   _afterHit(p, landing) {
     const opp = this.P[1 - p.i];
     const rl = this.rl;
-    p.plan = null;
+    p.plan = null; if (rl.outHit) { opp.plan = null; p.recover = this._home(p); return; }
     opp.splitUntil = this.time + 0.16;
     opp.reactUntil = this.time + opp.reaction;
     if (landing && !rl.serve) {
@@ -941,13 +960,13 @@ export class ArcadeSim2 {
     p.lastPlanMargin = undefined;
     p.pred = { path: pred.path, landing: pred.landing, contact: null, t0: this.time };            // path[k].t is relative to t0 (sim time)
     if (pred.hitNet) return;
-    const f = p.facing;
+    const f = p.facing; let goesOut = false;
     const b0 = b.bounces;
     if (b0 === 0 && pred.landing) {
       const L = pred.landing;
       if (Math.sign(L.z) !== f) return;                                   // lands on the other side -> net error, leave it
-      if (rl.serve && !rl.returned) { if (!inServiceBox(L.x, L.z, rl.boxSign, f)) return; }
-      else if (!inCourt(L.x, L.z)) return;                               // going out -> let it go
+      if (rl.serve && !rl.returned) { if (!inServiceBox(L.x, L.z, rl.boxSign, f)) { if (!K.PLAY_OUT || !p.human) return; } }
+      else if (!inCourt(L.x, L.z)) { if (!K.PLAY_OUT) return; goesOut = true; }      // going out: let it go, or run for it and see
     } else if (b0 === 0 && !pred.landing) return;
     const netMode = p.zone === 'net' || p.zone === 'toNet';
     // a floating ball (high and slow) is an invitation: run up and put it away, out of the air if possible
@@ -1078,7 +1097,7 @@ export class ArcadeSim2 {
     p.plan = {
       tContact: c.t, P: e.P, vel: { x: c.s.vx, y: c.s.vy, z: c.s.vz }, side: e.side, kind: c.kind, bounces: c.s.b === b0 && b0 === 0 ? 0 : 1, pre: c.s.b === b0,
       stand, standTrue: e.stand, margin: e.margin, inSpeed: Math.hypot(c.s.vx, c.s.vy, c.s.vz),
-      swing: null, resolved: false, snap: null, expired: false, id: ++this._planId, sideLocked: locked, pub: null,
+      swing: null, resolved: false, snap: null, expired: false, id: ++this._planId, sideLocked: locked, pub: null, out: goesOut,
     };
     p.plan.pub = { side: e.side, sideLocked: locked, kind: c.kind, tContact: c.t, contact: { x: e.P.x, y: e.P.y, z: e.P.z } };
     p.pred.contact = { x: e.P.x, y: e.P.y, z: e.P.z, t: c.s.t, side: e.side, kind: c.kind };
@@ -1247,7 +1266,7 @@ export class ArcadeSim2 {
     const save = kind !== 'smash' && (sw.wrong || over > 0 || (q < K.SAVE_Q && kind !== 'volley'));
     const sev = save ? clamp(Math.max(over > 0 ? 0.35 + 0.65 * over / K.SAVE_REACH : 0, (K.SAVE_Q - q) / K.SAVE_Q * 0.7), 0, 1) : 0;
     const isDrop = (kind === 'slice' || kind === 'volley') && power <= DROP_POWER;
-    const sideF = (side === 'fh' ? K.FH_POWER : K.BH_POWER) * K.ballSpeedScale;
+    const sideF = (side === 'fh' ? K.FH_POWER : K.BH_POWER) * K.ballSpeedScale * (p.human ? 1 + K.CLEAN_PACE * clamp((q - 0.72) / 0.2, 0, 1) * clamp((power - 0.35) / 0.4, 0, 1) : K.AI_PACE);
     const topF = (side === 'fh' ? 1.10 : 1.0) * (reachT > 0.6 ? 0.8 : 1) * K.spinScale;
     if (save) {
       // a real blocked ball: it keeps some of the pace, travels in a moderate arc and lands short; only the worst ones pop up
@@ -1331,6 +1350,7 @@ export class ArcadeSim2 {
       live: true, hitter: p.i, serve: false, shots: rl.shots + 1, lastHitTime: tb, cord: false, valid: false, firstBounce: false, crossed: false,
       returned: true, boxSign: 0, recvInfeasible: false,
     };
+    if (rl.out) Object.assign(this.rl, { out: rl.out, outBy: rl.outBy, outAt: tb, outHit: true, shots: rl.shots });      // knocked back after the call: does not count
     const speedKmh = Math.hypot(sc.vel.x, sc.vel.y, sc.vel.z) * KMH;
     const contact = { fwd: loc.fwd, lat: loc.lat, h: B.pos.y };
     const extra = {
@@ -1348,7 +1368,7 @@ export class ArcadeSim2 {
     if (kind === 'smash') { p.vy = 3.4; }
     this.emit({
       type: 'hit', by: p.i, shot: shotName, side, timing: label, timingMs: shot.timingMs, dir: shot.dir, aim: shot.aim, power, quality: q, setv,
-      speedKmh, pos: { x: B.pos.x, y: B.pos.y, z: B.pos.z }, mishit, target: shot.target, ...extra,
+      speedKmh, pos: { x: B.pos.x, y: B.pos.y, z: B.pos.z }, mishit, target: shot.target, ...(rl.out ? { dead: true } : null), ...extra,
     });
     const now = this.time;
     if (now - tb > 1e-6) this._catchUp(now - tb);

@@ -492,14 +492,12 @@ function bindSim() {
 }
 
 // ---------------------------------------------------------------- init
-function gripSvg(hand) {
-  const L = hand === 'L', tx = L ? 18 : 186, anchor = 'start';
-  const phone = `<g transform="translate(62 100) rotate(-34)"><rect x="0" y="-15" width="120" height="30" rx="9" fill="#fff" stroke="#1c2340" stroke-width="4"/>
-    <rect x="92" y="-9" width="22" height="18" rx="4" fill="#8fe0ff" stroke="#1c2340" stroke-width="2.5"/>
-    <rect x="-16" y="-23" width="54" height="46" rx="17" fill="#ffd2a6" stroke="#1c2340" stroke-width="4"/></g>`;
-  const body = L ? `<g transform="translate(300 0) scale(-1 1)">${phone}</g>` : phone;
-  const t = (y, s) => `<text x="${tx}" y="${y}" text-anchor="${anchor}" font-size="14" font-weight="800" fill="#1c2340">${s}</text>`;
-  return body + t(34, '拍头 = 手机顶端') + t(62, '屏幕 = 拍面') + t(90, '握在手机下端');
+function gripSvg(hand) {      // where the hand and the thumb go
+  const L = hand === 'L', t = (y, a, b, c = '#e9eef4') => `<text x="150" y="${y}" font-size="14" font-weight="650" fill="${c}">${a}</text><text x="150" y="${y + 17}" font-size="11.5" fill="#9aa7b6">${b}</text>`, line = (y) => `<path d="M112 ${y}H142" stroke="#ffffff55" stroke-width="1.2"/>`;
+  return `<defs><linearGradient id="gp" x1="0" x2="1"><stop offset="0" stop-color="#11161d"/><stop offset=".5" stop-color="#39434f"/><stop offset="1" stop-color="#11161d"/></linearGradient></defs>
+    <rect x="48" y="4" width="64" height="132" rx="11" fill="#0d1218" stroke="#7c8896" stroke-width="1.6"/><rect x="51" y="82" width="58" height="51" rx="8" fill="url(#gp)"/><path d="M51 98L109 88M51 113L109 103M51 128L109 118" stroke="#0006" stroke-width="1.5"/>
+    <rect x="66" y="11" width="28" height="9" rx="4.5" fill="#2b3542" stroke="#ffffff40"/><rect x="58" y="60" width="44" height="18" rx="5" fill="#d9f24a"/><circle cx="${L ? 70 : 90}" cy="69" r="6" fill="none" stroke="#14202c" stroke-width="1.6"/>
+    ${line(16)}${line(69)}${line(110)}${t(18, '校准', '在最上面，不会误按')}${t(66, '上网', '拇指按得到', '#d9f24a')}${t(108, '手握这里', '像握拍柄，手机顶端是拍头')}`;
 }
 function init() {
   window.__ctl = { S, setPoseMode, get gesture() { return gesture; }, get client() { return client; }, snd };

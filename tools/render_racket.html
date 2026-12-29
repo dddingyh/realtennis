@@ -1,0 +1,14 @@
+<!doctype html><!-- Renders the racket of the first-person game for the phone page (cartoon/assets/racket.webp: ?w=780&h=1688&vis=0.94, hero.webp: ?w=720&h=720&hero=1; save the canvas as webp) -->
+<body style="margin:0;background:#0b0f14"><canvas id="c"></canvas><script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { buildRacket } from '../first-person/src/racket.js';
+const Q=new URLSearchParams(location.search),W=+Q.get('w'),H=+Q.get('h'),hero=Q.get('hero'); const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true,alpha:!!hero});r.setPixelRatio(1);r.setSize(W,H);r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.enabled=true;
+const s=new THREE.Scene();
+if(!hero){const c=document.createElement('canvas');c.width=W/2;c.height=H/2;const g=c.getContext('2d');const a=g.createLinearGradient(0,0,0,c.height);a.addColorStop(0,'#1b2430');a.addColorStop(.45,'#141b24');a.addColorStop(1,'#080b0f');g.fillStyle=a;g.fillRect(0,0,c.width,c.height);const b=g.createRadialGradient(c.width/2,c.height*.24,10,c.width/2,c.height*.24,c.width*.9);b.addColorStop(0,'rgba(90,125,165,.42)');b.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=b;g.fillRect(0,0,c.width,c.height);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;s.background=t;}
+// softboxes as environment
+const e=new THREE.Scene();e.background=new THREE.Color('#10151c');const box=(x,y,z,w,h,i)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(i,i,i),side:2}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m);};box(-3,2,3,2,5,7);box(4,1,2,1.2,6,4);box(0,5,1,5,2,5);box(0,-3,4,4,1,1.2);s.environment=new THREE.PMREMGenerator(r).fromScene(e,0.03).texture;
+const k=new THREE.DirectionalLight('#fff',2.2);k.position.set(-1.2,1.6,2.4);s.add(k);const K=buildRacket();K.group.rotation.y=Math.PI;s.add(K.group);K.group.updateMatrixWorld(true);const B=new THREE.Box3().setFromObject(K.group);window.B=[B.min.toArray(),B.max.toArray()];
+const top=B.max.y,bot=B.min.y,len=top-bot;let cam;if(hero){K.group.rotation.set(-.18,Math.PI-.5,.42);K.group.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(K.group),c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());const h=Math.max(z.y,z.x*H/W)*.52;cam=new THREE.OrthographicCamera(-h*W/H,h*W/H,h,-h,.01,9);cam.position.set(c.x,c.y,3);}
+else{const vis=len*+(Q.get('vis')||.93),half=vis/2;cam=new THREE.OrthographicCamera(-half*W/H,half*W/H,half,-half,.01,9);cam.position.set((B.min.x+B.max.x)/2,top+len*.02-half,3);}
+r.render(s,cam);window.done=1;
+</script>

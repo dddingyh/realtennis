@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#7fdcff">
+<meta name="theme-color" content="#0d1218">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>手机球拍</title>
@@ -30,15 +30,7 @@
   <!-- 0 欢迎 / 环境检查 -->
   <section class="screen" id="s-intro">
     <div class="logo">
-      <svg viewBox="0 0 120 120" class="logo-svg" aria-hidden="true">
-        <g transform="rotate(-28 60 60)">
-          <rect x="54" y="68" width="12" height="44" rx="6" fill="#ff8a2b" stroke="#1c2340" stroke-width="4"/>
-          <ellipse cx="60" cy="38" rx="28" ry="34" fill="#fff9e6" stroke="#1c2340" stroke-width="5"/>
-          <path d="M60 6V70M34 24H86M32 40H88M36 56H84M44 12L44 66M76 12L76 66" stroke="#7fdcff" stroke-width="2.5" fill="none"/>
-        </g>
-        <circle cx="92" cy="92" r="14" fill="#e9ff3b" stroke="#1c2340" stroke-width="4"/>
-        <path d="M82 86C88 92 96 92 102 86" stroke="#1c2340" stroke-width="3" fill="none" stroke-linecap="round"/>
-      </svg>
+      <img src="assets/hero.webp" class="logo-svg" alt="" width="220" height="220">
       <h1>手机球拍</h1>
       <p class="sub">把手机当球拍，挥一挥就能打！</p>
     </div>
@@ -139,23 +131,9 @@
 
     <!-- first person: the phone is the racket. Two buttons, nothing else to hit by accident -->
     <div class="rk" id="rk" hidden>
-      <svg class="rk-svg" viewBox="0 0 390 780" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <clipPath id="rk-clip"><ellipse cx="195" cy="222" rx="154" ry="190"/></clipPath>
-          <linearGradient id="rk-frame" x1="0" x2="1"><stop offset="0" stop-color="#2b3442"/><stop offset=".5" stop-color="#11161f"/><stop offset="1" stop-color="#2b3442"/></linearGradient>
-          <linearGradient id="rk-grip" x1="0" x2="1"><stop offset="0" stop-color="#b9bfc7"/><stop offset=".45" stop-color="#fbfcfd"/><stop offset="1" stop-color="#a7aeb8"/></linearGradient>
-          <pattern id="rk-str" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M9.5 0V19M0 9.5H19" stroke="#e9eef4" stroke-opacity=".34" stroke-width="1.6"/></pattern>
-          <pattern id="rk-wrap" width="150" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)"><path d="M0 1H150" stroke="#6d7683" stroke-opacity=".55" stroke-width="2.5"/></pattern>
-        </defs>
-        <rect x="41" y="32" width="308" height="380" fill="url(#rk-str)" clip-path="url(#rk-clip)"/>
-        <path d="M78 352C108 420 140 452 150 500M312 352C282 420 250 452 240 500" stroke="url(#rk-frame)" stroke-width="22" fill="none"/>
-        <path d="M84 366C112 428 142 456 152 496M306 366C278 428 248 456 238 496" stroke="#d9f24a" stroke-width="5" fill="none"/>
-        <ellipse cx="195" cy="222" rx="164" ry="200" fill="none" stroke="url(#rk-frame)" stroke-width="22"/>
-        <path d="M44 140A164 200 0 0 1 120 45M346 304A164 200 0 0 1 270 399" fill="none" stroke="#d9f24a" stroke-width="7"/>
-        <rect x="112" y="492" width="166" height="300" rx="26" fill="url(#rk-grip)"/><rect x="112" y="492" width="166" height="300" rx="26" fill="url(#rk-wrap)"/><rect x="108" y="486" width="174" height="20" rx="9" fill="#11161f"/>
-      </svg>
+      <div class="rk-svg" aria-hidden="true"></div><div class="rk-grip" id="rk-grip" aria-hidden="true"><span>手握这里</span></div>
       <div class="rk-info"><div class="rk-conn" id="rk-conn"><i></i><span>已连接</span></div><div class="rk-srv" id="rk-srv">等待开赛</div><div class="rk-pt" id="rk-pt">—</div><div class="rk-msg" id="rk-msg"></div></div>
-      <button class="rk-cal" id="rk-cal"><b>校准</b><small>像等球一样握好，按住</small></button>
+      <button class="rk-cal" id="rk-cal"><b>校准</b><small>握好 · 按住</small></button>
       <button class="rk-net" id="rk-net" data-zone="base"><b>上网</b></button>
     </div>
     <div class="overlay" id="pause-overlay" hidden>
