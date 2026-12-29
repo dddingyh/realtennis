@@ -328,7 +328,7 @@ export class ArcadeSim2 {
     const prep = src === 'remote' && !o.sure && !!(o.prep || ((o.side === 'fh' || o.side === 'bh') && o.side !== plan.side && !redo));
     // first person: the player has to choose the right side of the body himself
     const wrong = p.sided && !over && kind0 !== 'smash' && (src !== 'remote' || o.sure) && (o.side === 'fh' || o.side === 'bh') && o.side !== plan.side;
-    plan.swing = { wrong, side: o.side, ts, t: over ? Math.max(t, -win.T_PERFECT) : t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -1, 1) : null, meta: o.meta };
+    plan.swing = { wrong, side: o.side, ts, t: over ? Math.max(t, -win.T_PERFECT) : t, shot: req, power, src, win, prep, form: Number.isFinite(o.form) ? clamp(o.form, 0, 1) : null, dirX: Number.isFinite(o.dirX) ? clamp(o.dirX, -this.K.AIM_MAX, this.K.AIM_MAX) : null, meta: o.meta };
     const kind = this._kindFor(plan, req);
     // a phone swing this early is probably the backswing (or a very early stroke): wait for the moment an on-time swing would arrive
     const wait = src === 'remote' && !o.sure && t < -this.K.BACK_T * (power < 0.4 ? 0.65 : 1) ? this._biasSim(p) + (power < this.K.BACK_POWER ? this.K.BACK_WAIT : 0.06) : 0;
@@ -496,7 +496,7 @@ export class ArcadeSim2 {
       return;
     }
     if (e.type === 'bounce') {
-      const inn = inCourt(e.x, e.z);
+      const inn = inCourt(e.x, e.z); this._bounceT = this.time;
       this.emit({ type: 'bounce', pos: { x: e.x, y: 0, z: e.z }, in: inn });
       if (this.phase !== 'rally' || !rl.live) return;
       const landSide = e.z > 0 ? 0 : 1;
@@ -582,7 +582,7 @@ export class ArcadeSim2 {
 
   _beginPoint(first) {
     const m = this.match;
-    this.faultCount = 0;
+    this.faultCount = 0; this.edge = 0;
     this.rl = { live: false, hitter: m.server, serve: false, shots: 0, lastHitTime: this.time, cord: false, valid: false, firstBounce: false, crossed: false };
     for (const p of this.P) {
       p.plan = null; p.sw = null; p.cooldown = 0; p.wantNet = false; p.deep = false; p.serveJump = null; p.y = 0; p.hold = null; p.netThisPoint = false; p.approachThisPoint = false;
@@ -828,7 +828,7 @@ export class ArcadeSim2 {
     const aim = dirT * p.handX * (1 - 0.45 * mis);
     const aimC = clamp(aim, -1, 1);
     let tx = g.cx + aimC * g.half * 0.86 * (1 - 0.3 * mis);
-    if (Number.isFinite(o.aimX)) tx = g.cx + clamp(o.aimX, -1, 1) * p.facing * g.half * 0.86 * (1 - 0.3 * mis);      // first person: the place was chosen before the toss, the timing decides the quality
+    if (Number.isFinite(o.aimX)) tx = g.cx + clamp(o.aimX, -1.5, 1.5) * p.facing * (this.K.SERVE_SWING ? 1.93 : g.half * 0.86 * (1 - 0.3 * mis));      // first person: the ball goes where the racket was swung to; beyond 1 it misses the box
     else if (Math.abs(aim) > 1) tx = g.cx + sgn(aim) * (g.half + (Math.abs(aim) - 1) * 3);
     const fHs = 1 - 0.55 * clamp((Math.abs(pos.y - this.K.SERVE.contactY) - 0.25) / 0.6, 0, 1);   // contact more than 0.25 m off the ideal height: weak serve
     const power1 = first ? power : Math.min(power, 0.62);
@@ -839,7 +839,8 @@ export class ArcadeSim2 {
     const stype = o.shot === 'slice' ? 'slice' : (o.shot === 'topspin' || o.shot === 'kick') ? 'kick' : o.shot === 'flat' ? 'flat' : (first ? 'flat' : 'kick');
     const sv0 = stype === 'flat' ? (first ? lerp(p.human ? this.K.SERVE_V[0] : 104, p.human ? this.K.SERVE_V[1] : 160, power) : lerp(90, 124, power1))
       : stype === 'slice' ? (first ? lerp(96, 148, power) : lerp(84, 116, power1)) : (first ? lerp(88, 128, power) : lerp(84, 114, power1));
-    let speed = sv0 * (0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale * this.K.SERVE_PACE * (p.human ? 1 : this.K.AI_SERVE) / KMH;
+    const own = this.K.SERVE_SWING && p.human && Number.isFinite(o.aimX);
+    let speed = sv0 * (own ? 0.68 + 0.32 * fT * fHs : 0.8 + 0.2 * fT * fHs) * stamF * this.K.ballSpeedScale * this.K.SERVE_PACE * (p.human ? 1 : this.K.AI_SERVE) / KMH;
     const top = (stype === 'flat' ? (first ? 650 : 1500) : stype === 'slice' ? -400 : 3300) * Math.PI / 30 * this.K.spinScale;
     const sideSv = (stype === 'slice' ? 1700 : stype === 'kick' ? 1250 : 0) * this.K.sideScale * (0.75 + 0.25 * power) * Math.PI / 30 * (-g.boxSign * p.facing);   // bends toward the wide side
     const q = clamp(fT * stamF * fHs, 0, 1);
@@ -848,7 +849,8 @@ export class ArcadeSim2 {
     const sd = (0.2 + 1.1 * Math.pow(1 - q, 1.3)) * risk * wild;
     const sl = (0.12 + 0.9 * Math.pow(1 - q, 1.3)) * risk * wild;
     const sol = solveLaunch({ pos, target: { x: tx, z: tz }, speed, top, side: sideSv, surface: this.surface, clear: first ? 0.14 : 0.32, tune: this.ft });
-    const sc = scatterLaunch(sol, sd, sl, this.rng);
+    const sc = scatterLaunch(sol, own ? sd * 0.7 : sd, own ? sl * 0.5 : sl, this.rng);
+    if (own) { const e = sgn(t) * Math.max(0, at - win.T_PERFECT); sc.vel.y -= clamp(e * (e < 0 ? 15 : 5), -1.6, 1.2) * (0.45 + 0.55 * power); }      // met too early: the racket still looks up, the ball flies long; too late: down into the net
     // apply
     const b = this.b;
     b.pos.x = pos.x; b.pos.y = pos.y; b.pos.z = pos.z;
@@ -892,7 +894,13 @@ export class ArcadeSim2 {
       const deep = clamp((2.6 - (HALF - Math.abs(landing.z))) / 2.6, 0, 1);
       const gp = 0.6 * stretch + 0.25 * deep + 0.15 * clamp((speedK - 95) / 45, 0, 1);
       opp.reactUntil += this.K.PRESSURE_REACT * nm * (gp - 0.35);
-      opp.incomingGp = gp * nm;
+      opp.incomingGp = gp * nm; const D = this.K.DOMINANCE;
+      if (D) {      // advantage grows from stroke to stroke and is lost with a loose one
+        const good = this.lastShot && !this.lastShot.save ? clamp((this.lastShot.quality - 0.6) / 0.3, 0, 1) * clamp((gp - 0.22) / 0.4, 0, 1) : 0;
+        if (p.human) { this.edge = clamp((this.edge || 0) * 0.92 + 0.42 * good - (good < 0.12 ? 0.22 : 0), 0, 1); opp.reactUntil += D * (0.42 * Math.max(0, gp - 0.3) + 0.34 * this.edge); opp.incomingGp = Math.min(1.1, gp * (1 + 0.35 * D * this.edge)); }
+        else this.edge = clamp((this.edge || 0) - 0.30 * good, 0, 1);
+        this.emit({ type: 'edge', value: this.edge, by: p.i });
+      }
     } else {
       opp.incomingGp = 0; const sv = rl.serve && this.lastShot;
       if (sv && sv.serve && this.K.SERVE_REACT && !opp.human) {      // a fast, clean serve near a line takes the receiver's time and quality, a soft one is an invitation
@@ -1203,7 +1211,8 @@ export class ArcadeSim2 {
     // The ball is struck where it really is NOW (after an early swing was buffered, or a late / remote swing arrived);
     // only the timing t (judged at the swing's own time, ageMs compensated) is historical. No rewind of the ball => no teleport.
     const snap = { pos: p.pos, vel: p.vel, stamina: p.stamina };
-    const tb = this.time;
+    let tb = this.time;
+    if (K.REWIND && p.human && sw.src === 'remote') { const lim = Math.max(tb - K.REWIND, (this._bounceT ?? -9) + 0.02), fwd = (q) => (q.pos.z - p.pos.z) * -p.facing; while (tb - 1 / 240 > lim && fwd(this._ballAt(tb)) < K.REWIND_FWD) tb -= 1 / 240; }
     const B = this._ballAt(tb);
     const kind = this._kindFor(plan, sw.shot);
     const side = plan.side;
@@ -1336,7 +1345,7 @@ export class ArcadeSim2 {
     const pw = (0.72 + 0.56 * power) * netPres * dirK * K.SCATTER;
     const kScale = kind === 'smash' ? 1.15 : kind === 'volley' ? (0.5 + 3.2 * (1 - setv)) * K.VOLLEY_SCATTER : kind === 'lob' ? 0.9 : 1;
     const sd = (0.16 + 1.9 * Math.pow(1 - q, 1.3)) * pw * (1 + 0.45 * edge) * kScale + (label === 'wide' ? 0.9 * uW : 0);
-    const sl = (0.2 + 2.2 * Math.pow(1 - q, 1.3)) * pw * (1 + 1.5 * edge) * kScale + (label === 'wide' ? 0.7 * uW : 0);
+    const sl = (0.2 + 2.2 * Math.pow(1 - q, 1.3)) * pw * (1 + (p.human && K.DOMINANCE ? 3 : 1.5) * edge) * kScale + (label === 'wide' ? 0.7 * uW : 0);
     const sCl = (0.06 + 0.6 * Math.pow(1 - q, 1.2)) * pw * kScale + (label === 'wide' ? 0.2 * uW : 0);
     const sc = save ? scatterLaunch(sol, 0.35 + 0.35 * sev, 0.4 + 0.4 * sev, this.rng, 0) : scatterLaunch(this._overhit(sol, tx, tz, gamble), sd, sl, p.human && kind !== 'volley' ? this._rngH : this.rng, sCl);
     // ---- apply to the ball

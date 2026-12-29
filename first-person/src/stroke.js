@@ -65,3 +65,10 @@ export class StrokeTracker {
     return { side: this.side, ph: this.ph, state: this.state, swinging: this.state !== 'ready', back: this.back, fire, rel: this.rel ?? 0, k: this.kNow ?? 0 };
   }
 }
+
+/** Direction in which the racket head goes through an overhead contact (deg, + = right, 0 = straight ahead). h: [t (s), heading from the middle, tip height, deg/s], newest last. */
+export function swingHeading(h, win = 0.09) {
+  const v = (q) => { const a = q[1] / 57.29578, e = q[2] / 57.29578; return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e)]; }; let x = 0, z = 0; if (h.length < 3) return null; const t1 = h[h.length - 1][0];
+  for (let i = 1; i < h.length; i++) if (h[i][0] >= t1 - win) { const a = v(h[i - 1]), b = v(h[i]), w = h[i][3] || 1; x += (b[0] - a[0]) * w; z += (b[1] - a[1]) * w; } if (Math.hypot(x, z) < 1e-6) return null;
+  return z > 0 ? Math.atan2(x, z) * 57.29578 : null;
+}

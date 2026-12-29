@@ -19,10 +19,11 @@ export class AimTracker {
   _dt(ts) { return this.t === null || !Number.isFinite(ts) ? 0 : clamp((ts - this.t) / 1000, 0, 60); }
   _frame(m) { if (m.epoch !== undefined && m.epoch !== this.epoch) { if (this.epoch !== null) this.reset(); this.epoch = m.epoch; } }
   /** Aim of a swing message: -1 = full left .. +1 = full right on the player's screen; null = unknown (no heading, or first stroke on this side). */
-  aim(m) {
+  aim(m, soft = false) {
     this._frame(m);
     const k = this._k(m); if (k < 0 || !this.n[m.side]) return null;
-    return clamp(-wrap(m[this.feature] - this._centre(k, m.ts)) / this.span, -1, 1);      // headings grow counter-clockwise = to the left
+    const v = -wrap(m[this.feature] - this._centre(k, m.ts)) / this.span, a = Math.abs(v); if (soft) return Math.sign(v) * (a < 0.8 ? a : 0.8 + 0.36 * (1 - Math.exp(-(a - 0.8) / 0.36)));      // soft: very wide swings end just outside the line
+    return clamp(v, -1, 1);      // headings grow counter-clockwise = to the left
   }
   /** Learn from a movement that really was a stroke (not from backswings). */
   learn(m) {

@@ -142,6 +142,10 @@ export const VOLLEY_WINDOW = 1, IDEAL_FWD_V = 0;                     // timing w
 export const AI_SLICE = 1;                                           // how often the computer opponent slices
 export const PLAY_OUT = 0;                                           // 1: balls that will land out are run for and may be struck like any other, the call comes when they land
 export const AI_PACE = 1, CLEAN_PACE = 0;                             // pace of the opponent's strokes; extra pace of a firm, clean stroke of the player
+export const REWIND = 0, REWIND_FWD = 0.95;                         // the stroke of a phone is known up to this long (s) after it really happened: the ball is hit where it was then, at most until it is this far in front (m), and flies on from there
+export const AIM_MAX = 1;                                            // how far beyond "all the way to the side" a swing may point (first person: a little, that ball is wide)
+export const DOMINANCE = 0;                                          // how much good strokes of the player wear the computer opponent down: time, quality and length of his replies, growing from stroke to stroke
+export const SERVE_SWING = 0;                                        // 1: a mistimed serve of the player flies long (early) or into the net (late), extreme directions miss the box
 export const AI_SERVE = 1;                                           // speed of the computer opponent's serves
 export const SERVE_PACE = 1, AI_STEADY = 1;                           // speed of serves; timing noise of the computer opponent
 export const SAVE_Z = [9.2, 6.6];                                    // depth (m from the net) of the best / worst blocked ball
@@ -185,9 +189,10 @@ export const RALLY = {
   HUMAN_REACTION: 0.13, PRESSURE_REACT: 0.15,      // was 0.75 s of standing still after a good shot of the opponent: most "impossible" balls were this
   REACH: { fh: 1.40, bh: 1.28 }, LUNGE: 0.45, SAVE_REACH: 1.05, SAVE_DASH: 1.5, SAVE_Z: [10.2, 7.8], VOLLEY_FIRST: 1, VOLLEY_PACE: 1.12, VOLLEY_SCATTER: 2.3, VOLLEY_WINDOW: 0.7, IDEAL_FWD_V: 1.0, AI_STEADY: 0.95,
   // the ball comes up to the hip: more bounce and spin, the player stands a little further back, the opponent slices less (his skidding slices were most of the ankle-high balls)
-  BOUNCE: 1.14, spinScale: 1.2, skidGain: 1.0, HIT_Y: [1.05, 1.45], Z_BACK: 14.6, Z_FRONT: 12.8, BASE_Z: 13.2, AGGRESSION: 0.25, AI_SLICE: 0.4,
+  // flight and bounce as measured: no extra lift, kick or skid (the arcade gains 1.8 / 1.6 / 1.4 made the ball dive and jump). Balls pass the net by a metre instead of floating over it.
+  liftGain: 1, kickGain: 1, skidGain: 1, sideKick: 0, BOUNCE: 1, spinScale: 1, HIT_Y: [1.05, 1.45], Z_BACK: 14.6, Z_FRONT: 12.8, BASE_Z: 13.2, AGGRESSION: 0.25, AI_SLICE: 0.4,
   // serves of the player: soft ones are attacked, hard ones near a line are hardly returned, hard and mistimed ones miss
-  SERVE_V: [82, 180], SERVE_WEAK: 112, SERVE_REACT: 0.30, SERVE_RISK: 1.5,
+  SERVE_V: [82, 180], SERVE_WEAK: 112, SERVE_REACT: 0.30, SERVE_RISK: 1.5, SERVE_SWING: 1, DOMINANCE: 0.6, AIM_SWING_X: 3.65, AIM_MAX: 1.16,
 };
 /** Merge `t` into K (nested objects are merged one level deep). Unknown keys are accepted (the lab may add its own). */
 export function applyTuning(K, t) {
@@ -212,5 +217,5 @@ const { makeK: _a, applyTuning: _b, DEFAULTS: _c, ...MODULE } = MODULE_NS;
  */
 export function tempo(level = 0.35) {
   const l = Math.max(0, Math.min(1, level)), s = 0.735 + 0.37 * l, u = (l - 0.15) / 0.75;      // u: 0 at the easiest, 1 at the hardest level
-  return { ballSpeedScale: s, SERVE_PACE: (0.90 + 0.134 * u) / s, AI_PACE: 1.15 - 0.08 * u, CLEAN_PACE: 0.14, AI_SLICE: 0.22 + 0.18 * u, AI_SERVE: 0.80 + 0.20 * u, BOUNCE: 0.92 + 0.18 * u, spinScale: 1.05 + 0.12 * u, HIT_Y: [0.85 + 0.15 * u, 1.10 + 0.25 * u], Z_BACK: 15.2 - 0.6 * u, Z_FRONT: 13.2 - 0.4 * u, AI_STEADY: 1.22 - 0.06 * u, SERVE_REACT: 0.42 - 0.12 * u, SERVE_WEAK: 100 + 12 * u };
+  return { ballSpeedScale: s, SERVE_PACE: (0.90 + 0.134 * u) / s, AI_PACE: 1.15 - 0.08 * u, CLEAN_PACE: 0.14, AI_SLICE: 0.22 + 0.18 * u, AI_SERVE: 0.80 + 0.20 * u, HIT_Y: [0.85 + 0.15 * u, 1.10 + 0.25 * u], Z_BACK: 15.2 - 0.6 * u, Z_FRONT: 13.2 - 0.4 * u, AI_STEADY: 1.22 - 0.06 * u, SERVE_REACT: 0.42 - 0.12 * u, SERVE_WEAK: 100 + 12 * u };
 }

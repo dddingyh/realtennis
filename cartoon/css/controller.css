@@ -245,3 +245,10 @@ body.racket.playing { background: #0a0e13; }
 .overlay { background: #05080cc4; } .overlay.soft { background: #05080c80; } .ov-card.small b { color: #ff9a9a; } .simpanel { color: #e9eef4; background: #1b232ef5; box-shadow: none; border-color: #ffffff24; } .simpanel input, .simpanel button { color: #e9eef4; }
 .posebar span { color: #6ee7a0; }
 .net-btn .net-title { white-space: nowrap; font-size: clamp(28px, 9.5vw, 46px); }
+/* every phone: what does not fit can be scrolled, the main button always stays in reach at the bottom */
+#s-intro, #s-hand, #s-warm { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; } #s-intro > *, #s-hand > *, #s-warm > * { flex: none; } #s-intro > .spacer, #s-warm > .spacer { flex: 1 0 0; }
+#btn-start, #btn-warm-go { position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -10px 24px 14px #0a0e13e6 !important; }
+@media (max-height: 740px) { #s-intro .logo-svg { width: min(46vw, 20vh); margin: -6px 0; } #s-intro h1 { font-size: 23px; } #s-intro .howto { font-size: 13.5px; line-height: 1.45; padding: 9px 14px 9px 30px; } #s-intro { gap: 8px; } .btn.huge { min-height: 0; padding-top: 14px; padding-bottom: 14px; font-size: 22px; } }
+@media (max-height: 560px) { #s-intro .logo { display: flex; align-items: center; justify-content: center; gap: 10px; } #s-intro .logo-svg { width: 62px; } #s-intro .sub { display: none; } }
+#s-intro .logo { order: 0; } #s-intro #room-field { order: 1; } #s-intro .card { order: 2; } #s-intro .howto { order: 3; } #s-intro .spacer { order: 4; } #btn-start { order: 5; box-shadow: 0 -4px 14px 6px #0a0e13cc !important; } #intro-hint { order: 6; } #btn-demo { order: 7; }
+#room-input { background: #0d1218 !important; color: #f3f6fa !important; border: 1px solid #ffffff33 !important; font-size: 19px !important; letter-spacing: 3px !important; padding: 11px 14px !important; } #room-input::placeholder { color: #7c8896; font-size: 14px; letter-spacing: 0; }
